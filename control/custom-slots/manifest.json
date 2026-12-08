@@ -1,8 +1,8 @@
 {
-  "id": "power-custom-slots",
+  "id": "control-custom-slots",
   "name": "自定义槽位",
-  "category": "power",
-  "version": "0.1.0",
+  "category": "control",
+  "version": "0.1.1",
   "description": "通过自定义 Shell 脚本控制开发板复位或进入下载模式（例如米家智能插座断电重上电）。",
   "entry": "node src/index.mjs",
   "contracts": [

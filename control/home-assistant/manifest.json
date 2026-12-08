@@ -1,8 +1,8 @@
 {
-  "id": "power-home-assistant",
+  "id": "control-home-assistant",
   "name": "Home Assistant 电源控制",
-  "category": "power",
-  "version": "0.1.0",
+  "category": "control",
+  "version": "0.1.1",
   "description": "通过 Home Assistant 控制开发板复位与进入下载模式，并自动发现受权控制器槽位。",
   "entry": "node src/index.mjs",
   "contracts": [

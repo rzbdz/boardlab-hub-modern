@@ -1,8 +1,0 @@
-{
-  "name": "@boardlab-modules/power-custom-slots",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "description": "Out-of-process custom script slot power control module for boardlab",
-  "main": "src/index.mjs"
-}

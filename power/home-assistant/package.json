@@ -1,8 +1,0 @@
-{
-  "name": "@boardlab-modules/power-home-assistant",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "description": "Out-of-process Home Assistant power control module for boardlab",
-  "main": "src/index.mjs"
-}

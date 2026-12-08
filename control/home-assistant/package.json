@@ -1,0 +1,8 @@
+{
+  "name": "@boardlab-modules/control-home-assistant",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Out-of-process Home Assistant board control module for boardlab",
+  "main": "src/index.mjs"
+}

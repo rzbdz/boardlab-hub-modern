@@ -1,0 +1,8 @@
+{
+  "name": "@boardlab-modules/control-custom-slots",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Out-of-process custom script slot control module for boardlab",
+  "main": "src/index.mjs"
+}
