@@ -4,22 +4,19 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
 
 ## Directory Layout
 
-- `power/`: Power and reset control providers
-  - `power/home-assistant/`: Home Assistant power/fastboot control & slot discovery (`lab.power@1`)
-  - `power/custom-slots/`: Custom shell script power/fastboot control (`lab.power@1`)
-- `consoles/`: Serial console providers (reserved)
-- `flash/`: Flashing and boot providers (reserved)
-- `labs/`: Remote lab providers (reserved)
+- `control/`: Board power, reset, and fastboot control providers
+  - `control/home-assistant/`: Home Assistant reset/fastboot control & slot discovery (`lab.power@1`, v0.1.1)
+  - `control/custom-slots/`: Custom shell script reset/fastboot control (`lab.power@1`, v0.1.1)
+- `tools/`: Workbench tools and board discovery
+  - `tools/scan/`: One-click board scan with built-in `minor-board-info` probe firmware and configurable interaction rules (`lab.scan@1`, v0.1.0)
+- `firmware/`: Default bootloader and RAM-boot firmware packs
+  - `firmware/default/`: Default K3 `FSBL.bin` and `u-boot-opensbi.itb` used when booting without explicit bootloaders (`lab.firmware@1`, v0.1.0)
 
 ## Module Contract
 
-Each module lives in `<category>/<module-name>/` with a `manifest.json` declaring:
-- `id`, `name`, `category`, `version`, `description`
-- `entry`: executable command started by `boardd` as an isolated child process
-- `contracts`: versioned contracts offered (e.g. `["lab.power@1"]`)
-- `ui`: declarative settings fields and actions rendered in the boardlab web UI
-
-Communication uses line-delimited JSON-RPC 2.0 over stdin/stdout.
+Each module directory contains:
+- `manifest.json`: Module metadata, contracts, optional `ui.navTabs`, `ui.files`, `ui.fields`, `ui.actions`
+- `src/index.mjs` (or configured `entry`): Out-of-process JSON-RPC 2.0 server over stdin/stdout
 
 ## Building & Publishing the Hub Registry
 
@@ -31,4 +28,3 @@ This packages every module into `dist/packages/<id>-<version>.tgz`, computes SHA
 
 - Official GitLab hub repository: `git@gitlab.dc.com:troy/boardlab-hub.git`
 - `.gitlab-ci.yml` automatically builds packages and uploads both `.tgz` archives and `registry.json` to the GitLab Generic Package Registry on `main` and tags.
-

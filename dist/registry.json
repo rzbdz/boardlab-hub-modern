@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "name": "BoardLab 官方源 (boardlab-hub)",
-  "updatedAt": "2026-12-08T13:37:35.302Z",
+  "updatedAt": "2026-12-08T15:37:17.722Z",
   "modules": [
     {
-      "id": "power-custom-slots",
+      "id": "control-custom-slots",
       "name": "自定义槽位",
-      "category": "power",
+      "category": "control",
       "description": "通过自定义 Shell 脚本控制开发板复位或进入下载模式（例如米家智能插座断电重上电）。",
       "author": "BoardLab Official",
       "contracts": [
@@ -14,18 +14,18 @@
       ],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/power-custom-slots-0.1.0.tgz",
-          "sha256": "24fd4e5653f9b3ddb9831b9bad1289b50410b3be28bb9a61b086562892157283",
-          "publishedAt": "2026-12-08T13:37:35.302Z"
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-custom-slots-0.1.1.tgz",
+          "sha256": "ad010aad95f6678b2d56b0a79e056c858f67b24b70630680957684762ea0fdc5",
+          "publishedAt": "2026-12-08T15:37:17.722Z"
         }
       ]
     },
     {
-      "id": "power-home-assistant",
+      "id": "control-home-assistant",
       "name": "Home Assistant 电源控制",
-      "category": "power",
+      "category": "control",
       "description": "通过 Home Assistant 控制开发板复位与进入下载模式，并自动发现受权控制器槽位。",
       "author": "BoardLab Official",
       "contracts": [
@@ -33,11 +33,49 @@
       ],
       "versions": [
         {
+          "version": "0.1.1",
+          "minBoardlabVersion": "0.1.0",
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-home-assistant-0.1.1.tgz",
+          "sha256": "8769d0e0918727aab1274359a34008b9610ed9f77dd96ba366b3bb240fc65ba9",
+          "publishedAt": "2026-12-08T15:37:17.722Z"
+        }
+      ]
+    },
+    {
+      "id": "firmware-default",
+      "name": "默认引导固件",
+      "category": "firmware",
+      "description": "提供 K3 默认 FSBL 与 U-Boot/OpenSBI 引导固件；当启动开发板未显式指定 Bootloader 时自动前置加载。",
+      "author": "BoardLab Official",
+      "contracts": [
+        "lab.firmware@1"
+      ],
+      "versions": [
+        {
           "version": "0.1.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/power-home-assistant-0.1.0.tgz",
-          "sha256": "024e8012a1a16fb26129b17c5b810fc477ab8e619d37b7c169c3c6f9766629f6",
-          "publishedAt": "2026-12-08T13:37:35.302Z"
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/firmware-default-0.1.0.tgz",
+          "sha256": "b0ecd8e649e3c3f9108a54ee3d41027937f4211fd295235c66f22315e57ca5a4",
+          "publishedAt": "2026-12-08T15:37:17.722Z"
+        }
+      ]
+    },
+    {
+      "id": "tools-scan",
+      "name": "一键扫描",
+      "category": "tools",
+      "description": "自动发现受控槽位对应的串口、USB 下载口与 K3 板子型号，内置 minor-board-info 探测固件并支持自定义固件交互规则。",
+      "author": "BoardLab Official",
+      "contracts": [
+        "lab.scan@1"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "minBoardlabVersion": "0.1.0",
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/tools-scan-0.1.0.tgz",
+          "sha256": "7f96cf9dc4f1f63a5b16322b0a0f0d511cd0534fc271016ca87beec7f841800f",
+          "publishedAt": "2026-12-08T15:37:17.722Z"
         }
       ]
     }
