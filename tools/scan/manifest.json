@@ -1,0 +1,111 @@
+{
+  "id": "tools-scan",
+  "name": "一键扫描",
+  "category": "tools",
+  "version": "0.1.0",
+  "description": "自动发现受控槽位对应的串口、USB 下载口与 K3 板子型号，内置 minor-board-info 探测固件并支持自定义固件交互规则。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "lab.scan@1"
+  ],
+  "ui": {
+    "title": "扫描固件与交互配置",
+    "description": "管理探测固件（minor-board-info）及与探测固件的串口/USB 交互参数。修改交互参数需先点击「编辑」，保存后生效。",
+    "editMode": true,
+    "navTabs": [
+      {
+        "key": "scan",
+        "label": "扫描",
+        "subtitle": "自动发现槽位对应的串口、下载口与开发板型号",
+        "icon": "radar",
+        "order": 20,
+        "when": "hasSlots"
+      }
+    ],
+    "files": [
+      {
+        "key": "minor-board-info",
+        "label": "minor-board-info 探测固件",
+        "description": "扫描 K3 下载口时加载到 RAM 读取板子型号的固件，支持上传替换或恢复内置默认固件。",
+        "defaultPath": "assets/minor-board-info.bin",
+        "accept": ".bin,.itb,.img",
+        "maxSizeMb": 16
+      }
+    ],
+    "fields": [
+      {
+        "key": "usbId",
+        "label": "目标下载口 USB ID",
+        "type": "string",
+        "default": "361c:1001",
+        "placeholder": "361c:1001",
+        "required": true,
+        "description": "匹配该 VID:PID 的下载口将自动加载探测固件读取型号（默认 K3 Boot ROM: 361c:1001）"
+      },
+      {
+        "key": "productPattern",
+        "label": "型号解析正则",
+        "type": "string",
+        "default": "minor-board-info: product_name=(\\S+).*crc=ok",
+        "placeholder": "minor-board-info: product_name=(\\S+).*crc=ok",
+        "required": true,
+        "description": "从串口输出提取板子型号的正则表达式，第 1 个捕获组作为 product_name"
+      },
+      {
+        "key": "minorMs",
+        "label": "固件响应等待 (ms)",
+        "type": "number",
+        "default": 4000,
+        "required": true,
+        "description": "加载探测固件到 RAM 后等待串口打印型号的时间"
+      },
+      {
+        "key": "windowMs",
+        "label": "串口采样窗口 (ms)",
+        "type": "number",
+        "default": 4000,
+        "required": true,
+        "description": "每次触发 fastboot 或复位后观察串口输出的窗口时长"
+      },
+      {
+        "key": "quietMs",
+        "label": "串口静默判定 (ms)",
+        "type": "number",
+        "default": 1200,
+        "required": true,
+        "description": "连续无输出超过该时长即判定串口静默"
+      },
+      {
+        "key": "settleMaxMs",
+        "label": "fastboot 静默上限 (ms)",
+        "type": "number",
+        "default": 15000,
+        "required": true,
+        "description": "fastboot 轮次开始前等待串口静默的最长时间"
+      },
+      {
+        "key": "bootSettleMaxMs",
+        "label": "复位启动静默上限 (ms)",
+        "type": "number",
+        "default": 60000,
+        "required": true,
+        "description": "仅支持复位的槽位等待系统启动输出静默的最长时间"
+      },
+      {
+        "key": "rounds",
+        "label": "确认轮次",
+        "type": "number",
+        "default": 2,
+        "required": true,
+        "description": "每个槽位重复触发并交叉验证串口响应的次数"
+      }
+    ],
+    "actions": [
+      {
+        "id": "inspect",
+        "label": "检查探测固件",
+        "description": "校验当前生效的 minor-board-info 固件路径与 SHA-256"
+      }
+    ]
+  }
+}

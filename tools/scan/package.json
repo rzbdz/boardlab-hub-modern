@@ -1,0 +1,8 @@
+{
+  "name": "@boardlab-modules/tools-scan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Out-of-process board discovery and scan module for boardlab",
+  "main": "src/index.mjs"
+}
