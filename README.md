@@ -20,3 +20,15 @@ Each module lives in `<category>/<module-name>/` with a `manifest.json` declarin
 - `ui`: declarative settings fields and actions rendered in the boardlab web UI
 
 Communication uses line-delimited JSON-RPC 2.0 over stdin/stdout.
+
+## Building & Publishing the Hub Registry
+
+```sh
+node scripts/build-registry.mjs --out dist
+```
+
+This packages every module into `dist/packages/<id>-<version>.tgz`, computes SHA-256 checksums, and emits `dist/registry.json`.
+
+- Official GitLab hub repository: `git@gitlab.dc.com:troy/boardlab-hub.git`
+- `.gitlab-ci.yml` automatically builds packages and uploads both `.tgz` archives and `registry.json` to the GitLab Generic Package Registry on `main` and tags.
+
