@@ -1,0 +1,45 @@
+{
+  "id": "power-home-assistant",
+  "name": "Home Assistant 电源控制",
+  "category": "power",
+  "version": "0.1.0",
+  "description": "通过 Home Assistant 控制开发板复位与进入下载模式，并自动发现受权控制器槽位。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "lab.power@1"
+  ],
+  "ui": {
+    "title": "Home Assistant 设置",
+    "description": "配置 Home Assistant 服务地址和个人长期访问令牌，用于控制开发板电源槽位。",
+    "fields": [
+      {
+        "key": "url",
+        "label": "服务地址",
+        "type": "string",
+        "placeholder": "http://sw1-ha.dc.com:8123",
+        "required": true,
+        "description": "Home Assistant 实例的 HTTP/HTTPS 地址"
+      },
+      {
+        "key": "token",
+        "label": "长期访问令牌",
+        "type": "password",
+        "placeholder": "粘贴个人长期访问令牌（留空则保持原值）",
+        "required": false,
+        "description": "仅写入保存，不在界面回显"
+      }
+    ],
+    "actions": [
+      {
+        "id": "test",
+        "label": "测试连接",
+        "description": "验证 Home Assistant 地址与令牌是否可用"
+      },
+      {
+        "id": "discover",
+        "label": "发现槽位",
+        "description": "扫描当前令牌有权限访问的控制器与槽位"
+      }
+    ]
+  }
+}
