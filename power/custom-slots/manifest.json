@@ -1,0 +1,17 @@
+{
+  "id": "power-custom-slots",
+  "name": "自定义槽位",
+  "category": "power",
+  "version": "0.1.0",
+  "description": "通过自定义 Shell 脚本控制开发板复位或进入下载模式（例如米家智能插座断电重上电）。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "lab.power@1"
+  ],
+  "ui": {
+    "title": "自定义槽位管理",
+    "description": "控制器以外的板子可用脚本复位（如智能插座断电重上电）。脚本可读取 BOARDS_SLOT、BOARDS_ACTION 和 BOARDS_BOARD。",
+    "fields": [],
+    "actions": []
+  }
+}

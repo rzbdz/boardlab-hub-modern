@@ -6,6 +6,7 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
 
 - `power/`: Power and reset control providers
   - `power/home-assistant/`: Home Assistant power/fastboot control & slot discovery (`lab.power@1`)
+  - `power/custom-slots/`: Custom shell script power/fastboot control (`lab.power@1`)
 - `consoles/`: Serial console providers (reserved)
 - `flash/`: Flashing and boot providers (reserved)
 - `labs/`: Remote lab providers (reserved)
