@@ -1,0 +1,41 @@
+{
+  "id": "firmware-default",
+  "name": "默认引导固件",
+  "category": "firmware",
+  "version": "0.1.0",
+  "description": "提供 K3 默认 FSBL 与 U-Boot/OpenSBI 引导固件；当启动开发板未显式指定 Bootloader 时自动前置加载。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "lab.firmware@1"
+  ],
+  "ui": {
+    "title": "默认引导固件管理",
+    "description": "管理默认 FSBL 与 U-Boot/OpenSBI 固件。执行 boards boot 仅传入内核镜像时，将自动前置加载这里的默认引导固件。",
+    "files": [
+      {
+        "key": "fsbl",
+        "label": "默认 FSBL (K3)",
+        "description": "第一阶段引导固件（对应启动名 fsbl），支持上传替换或恢复内置默认。",
+        "defaultPath": "assets/FSBL.bin",
+        "accept": ".bin,.img",
+        "maxSizeMb": 16
+      },
+      {
+        "key": "u-boot-opensbi",
+        "label": "默认 U-Boot / OpenSBI (K3)",
+        "description": "第二阶段引导固件（对应启动名 u-boot-opensbi），支持上传替换或恢复内置默认。",
+        "defaultPath": "assets/u-boot-opensbi.itb",
+        "accept": ".itb,.bin,.img",
+        "maxSizeMb": 32
+      }
+    ],
+    "fields": [],
+    "actions": [
+      {
+        "id": "verify",
+        "label": "校验默认固件",
+        "description": "计算当前生效的 FSBL 与 U-Boot/OpenSBI 固件大小及 SHA-256"
+      }
+    ]
+  }
+}

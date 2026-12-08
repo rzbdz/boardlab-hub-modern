@@ -1,0 +1,8 @@
+{
+  "name": "@boardlab-modules/firmware-default",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Out-of-process default bootloader firmware module (FSBL + U-Boot/OpenSBI) for boardlab",
+  "main": "src/index.mjs"
+}
