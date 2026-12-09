@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "BoardLab 官方源 (boardlab-hub)",
-  "updatedAt": "2026-12-09T08:28:39.379Z",
+  "updatedAt": "2026-12-09T08:44:08.049Z",
   "modules": [
     {
       "id": "control-custom-slots",
@@ -18,7 +18,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-custom-slots-0.1.1.tgz",
           "sha256": "0cba48e8cd35f6474720f79f0f911f2bbecb9f55fb793b353eda966947d6acad",
-          "publishedAt": "2026-12-09T08:28:39.379Z"
+          "publishedAt": "2026-12-09T08:44:08.049Z"
         }
       ]
     },
@@ -37,7 +37,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-home-assistant-0.1.1.tgz",
           "sha256": "b9e0db5fc819660e8de33b1330a362835ec76ec08f9046bc82498cabf82cba9c",
-          "publishedAt": "2026-12-09T08:28:39.379Z"
+          "publishedAt": "2026-12-09T08:44:08.049Z"
         }
       ]
     },
@@ -56,7 +56,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/firmware-default-0.1.0.tgz",
           "sha256": "5b62d20f61f59b0d1592c7ab0255650e1ebe3ae1d5a67e27cfa8284aa2323e14",
-          "publishedAt": "2026-12-09T08:28:39.379Z"
+          "publishedAt": "2026-12-09T08:44:08.049Z"
         }
       ]
     },
@@ -64,7 +64,7 @@
       "id": "remote-peer",
       "name": "远程互联",
       "category": "remote",
-      "description": "对等远程互联模块：通过 Token 与细粒度槽位权限互相分享本机开发板，支持共享槽位统一排队拿锁、实时串口与 Fastboot 刷写。",
+      "description": "对等分享与控制远程 BoardLab 开发板。",
       "author": "BoardLab Official",
       "contracts": [
         "lab.remote@1",
@@ -74,11 +74,11 @@
       ],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.1.0.tgz",
-          "sha256": "b90c6c989acb3280598e22768b82cedabb0d4a5d0f2eaea6a29c012e40fa92f4",
-          "publishedAt": "2026-12-09T08:28:39.379Z"
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.1.1.tgz",
+          "sha256": "9f9962030a6e98092a9359389b6b122305db2c7b0989f9150ca635ba5738e0b7",
+          "publishedAt": "2026-12-09T08:44:08.049Z"
         }
       ]
     },
@@ -97,7 +97,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/tools-scan-0.1.0.tgz",
           "sha256": "c0da04ac74f3b107967eb166ba39e7ba8b6a169d1666617641dcee33709aa07c",
-          "publishedAt": "2026-12-09T08:28:39.379Z"
+          "publishedAt": "2026-12-09T08:44:08.049Z"
         }
       ]
     }

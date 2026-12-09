@@ -12,7 +12,7 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
 - `firmware/`: Default bootloader and RAM-boot firmware packs
   - `firmware/default/`: Default K3 `FSBL.bin` and `u-boot-opensbi.itb` used when booting without explicit bootloaders (`lab.firmware@1`, v0.1.0)
 - `remote/`: Peer-to-peer remote board sharing and federation
-  - `remote/peer/`: Peer-to-peer remote sharing module with per-token slot ACL, expiration, live connection tracking, shared-slot FIFO queuing, remote console, and fastboot boot/flash (`lab.remote@1`, v0.1.0)
+  - `remote/peer/`: Peer-to-peer remote sharing module (`lab.remote@1`, v0.1.1; see `remote/peer/README.md`)
 
 ## Module Contract
 
