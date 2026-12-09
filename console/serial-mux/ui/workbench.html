@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>控制台工作台</title>
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search).get('theme');
+        var saved = localStorage.getItem('boards.theme');
+        var theme = q === 'dark' || q === 'light'
+          ? q
+          : (saved === 'dark' || saved === 'light'
+              ? saved
+              : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <style>html,body{background:transparent;}</style>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/components.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wb-shell">
+    <aside class="wb-sidebar" aria-label="串口列表">
+      <div class="wb-sidebar-head">
+        <span>所有串口</span>
+        <span id="serial-count" class="wb-count">0</span>
+      </div>
+      <div id="serial-list" class="wb-list"></div>
+    </aside>
+
+    <main class="wb-main">
+      <div id="console-box" class="con-box">
+        <div class="con-bar">
+          <div class="con-live">
+            <span id="status-dot" class="con-dot"></span>
+            <span id="active-title" class="wb-title-chip"></span>
+            <span id="status-text">连接中…</span>
+          </div>
+          <div class="con-bar-right">
+            <button id="lock-btn" type="button" class="con-tool-btn" hidden></button>
+            <button id="clear-btn" type="button" class="con-tool-btn">清屏</button>
+            <span id="perm-badge" class="con-perm" hidden>只读</span>
+          </div>
+        </div>
+        <div id="terminal" class="con-terminal" aria-label="交互串口终端"></div>
+      </div>
+    </main>
+  </div>
+  <script type="module" src="workbench.js"></script>
+</body>
+</html>

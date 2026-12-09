@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Serial-Mux 控制台</title>
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search).get('theme');
+        var saved = localStorage.getItem('boards.theme');
+        var theme = q === 'dark' || q === 'light'
+          ? q
+          : (saved === 'dark' || saved === 'light'
+              ? saved
+              : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <style>html,body{background:transparent;}</style>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/components.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="root" class="con-box">
+    <div class="con-bar">
+      <div class="con-live">
+        <span id="status-dot" class="con-dot"></span>
+        <span id="status-text">连接中…</span>
+      </div>
+      <div class="con-bar-right">
+        <div id="die-group" class="con-dies" role="group" aria-label="芯片切换" hidden></div>
+        <button id="clear-btn" type="button" class="con-tool-btn">清屏</button>
+        <span id="perm-badge" class="con-perm" hidden>只读</span>
+      </div>
+    </div>
+
+    <div id="terminal" class="con-terminal" aria-label="交互串口终端"></div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+{
+  "id": "console-serial-mux",
+  "name": "Serial-Mux 控制台",
+  "category": "console",
+  "version": "0.1.0",
+  "description": "基于 serial-mux 的串口控制台工作台，支持自动复用或用户态安装 serial-mux 与 smtty。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "lab.console@1"
+  ],
+  "capabilities": [
+    "console-backend"
+  ],
+  "ui": {
+    "title": "控制台设置",
+    "editMode": true,
+    "navTabs": [
+      {
+        "key": "console-serial-mux",
+        "label": "控制台",
+        "icon": "terminal",
+        "order": 20,
+        "when": "always",
+        "entry": "ui/workbench.html",
+        "layout": "full"
+      }
+    ],
+    "consoleView": {
+      "label": "控制台",
+      "entry": "ui/index.html"
+    },
+    "fields": [
+      {
+        "key": "serialMuxBin",
+        "label": "serial-mux 路径",
+        "type": "string",
+        "placeholder": "留空则自动探测（系统优先）",
+        "optional": true
+      },
+      {
+        "key": "serialMuxHome",
+        "label": "运行目录",
+        "type": "string",
+        "placeholder": "~/.serial-mux",
+        "optional": true
+      },
+      {
+        "key": "repoUrl",
+        "label": "安装源仓库",
+        "type": "string",
+        "default": "https://github.com/TroyMitchell911/serial-mux.git",
+        "placeholder": "https://github.com/TroyMitchell911/serial-mux.git",
+        "optional": true
+      },
+      {
+        "key": "autoInstall",
+        "label": "缺失时自动安装",
+        "type": "boolean",
+        "default": true,
+        "optional": true
+      }
+    ],
+    "actions": [
+      {
+        "id": "env-status",
+        "label": "检查环境"
+      }
+    ]
+  }
+}
