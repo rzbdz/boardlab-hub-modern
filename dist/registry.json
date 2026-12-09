@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "BoardLab 官方源 (boardlab-hub)",
-  "updatedAt": "2026-12-09T07:46:37.156Z",
+  "updatedAt": "2026-12-09T08:28:39.379Z",
   "modules": [
     {
       "id": "control-custom-slots",
@@ -18,7 +18,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-custom-slots-0.1.1.tgz",
           "sha256": "0cba48e8cd35f6474720f79f0f911f2bbecb9f55fb793b353eda966947d6acad",
-          "publishedAt": "2026-12-09T07:46:37.156Z"
+          "publishedAt": "2026-12-09T08:28:39.379Z"
         }
       ]
     },
@@ -37,7 +37,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-home-assistant-0.1.1.tgz",
           "sha256": "b9e0db5fc819660e8de33b1330a362835ec76ec08f9046bc82498cabf82cba9c",
-          "publishedAt": "2026-12-09T07:46:37.156Z"
+          "publishedAt": "2026-12-09T08:28:39.379Z"
         }
       ]
     },
@@ -56,7 +56,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/firmware-default-0.1.0.tgz",
           "sha256": "5b62d20f61f59b0d1592c7ab0255650e1ebe3ae1d5a67e27cfa8284aa2323e14",
-          "publishedAt": "2026-12-09T07:46:37.156Z"
+          "publishedAt": "2026-12-09T08:28:39.379Z"
         }
       ]
     },
@@ -77,8 +77,8 @@
           "version": "0.1.0",
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.1.0.tgz",
-          "sha256": "3d1b5b03aea3d073d6ae7b01be41bf664d8c9b3f51bc19ff2775b88b5768df1d",
-          "publishedAt": "2026-12-09T07:46:37.156Z"
+          "sha256": "b90c6c989acb3280598e22768b82cedabb0d4a5d0f2eaea6a29c012e40fa92f4",
+          "publishedAt": "2026-12-09T08:28:39.379Z"
         }
       ]
     },
@@ -97,7 +97,7 @@
           "minBoardlabVersion": "0.1.0",
           "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/tools-scan-0.1.0.tgz",
           "sha256": "c0da04ac74f3b107967eb166ba39e7ba8b6a169d1666617641dcee33709aa07c",
-          "publishedAt": "2026-12-09T07:46:37.156Z"
+          "publishedAt": "2026-12-09T08:28:39.379Z"
         }
       ]
     }
