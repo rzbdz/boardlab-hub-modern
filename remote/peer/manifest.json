@@ -2,7 +2,7 @@
   "id": "remote-peer",
   "name": "远程互联",
   "category": "remote",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "对等分享与控制远程 BoardLab 开发板。",
   "entry": "node src/index.mjs",
   "contracts": [

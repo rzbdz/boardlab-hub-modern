@@ -420,11 +420,11 @@ function render() {
       ${state.view === 'share' ? (
         tokens.length
           ? tokens.map(renderTokenRow).join('')
-          : `<div class="rp-empty"><p>还没有对外分享的 Token</p><button type="button" class="primary" id="open-new-token-empty">生成 Token</button></div>`
+          : `<div class="rp-empty"><p>还没有对外分享的 Token</p></div>`
       ) : (
         peers.length
           ? peers.map(renderPeerRow).join('')
-          : `<div class="rp-empty"><p>还没有连接远端节点</p><button type="button" class="primary" id="open-new-peer-empty">连接节点</button></div>`
+          : `<div class="rp-empty"><p>还没有连接远端节点</p></div>`
       )}
     </div>
 
@@ -442,9 +442,7 @@ function bindEvents() {
     btn.addEventListener('click', () => void copyText(btn.dataset.copy))
   })
   document.getElementById('open-new-token')?.addEventListener('click', () => { state.modal = { kind: 'token' }; render() })
-  document.getElementById('open-new-token-empty')?.addEventListener('click', () => { state.modal = { kind: 'token' }; render() })
   document.getElementById('open-new-peer')?.addEventListener('click', () => { state.modal = { kind: 'peer' }; render() })
-  document.getElementById('open-new-peer-empty')?.addEventListener('click', () => { state.modal = { kind: 'peer' }; render() })
 
   root.querySelectorAll('[data-close-modal]').forEach(el => {
     el.addEventListener('click', () => { state.modal = null; render() })
