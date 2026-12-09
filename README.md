@@ -4,6 +4,8 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
 
 ## Directory Layout
 
+- `console/`: Pluggable serial console workbenches & backends (mutually exclusive single-active category)
+  - `console/serial-mux/`: Official Serial-Mux console workbench & backend (`lab.console@1`, v0.1.0; auto-reuses system `serial-mux` or installs into isolated user-space venv)
 - `control/`: Board power, reset, and fastboot control providers
   - `control/home-assistant/`: Home Assistant reset/fastboot control & slot discovery (`lab.power@1`, v0.1.1)
   - `control/custom-slots/`: Custom shell script reset/fastboot control (`lab.power@1`, v0.1.1)
