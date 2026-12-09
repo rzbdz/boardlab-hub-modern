@@ -2,8 +2,8 @@
   "id": "remote-peer",
   "name": "远程互联",
   "category": "remote",
-  "version": "0.1.0",
-  "description": "对等远程互联模块：通过 Token 与细粒度槽位权限互相分享本机开发板，支持共享槽位统一排队拿锁、实时串口与 Fastboot 刷写。",
+  "version": "0.1.1",
+  "description": "对等分享与控制远程 BoardLab 开发板。",
   "entry": "node src/index.mjs",
   "contracts": [
     "lab.remote@1",
@@ -15,14 +15,12 @@
     "external-boards"
   ],
   "ui": {
-    "title": "远程互联服务设置",
-    "description": "配置本机对等互联服务监听地址、端口、对外访问地址与 HTTPS/TLS 证书。对外分享 Token、权限管理与远端节点连接请前往左侧「远程互联」标签页。",
+    "title": "服务设置",
     "editMode": true,
     "navTabs": [
       {
         "key": "remote-peer",
         "label": "远程互联",
-        "subtitle": "生成与管理分享 Token、配置槽位权限、实时监控连接状态并接入远端节点",
         "icon": "globe",
         "order": 15,
         "when": "always",
@@ -32,10 +30,9 @@
     "fields": [
       {
         "key": "nodeName",
-        "label": "本机节点名称",
+        "label": "节点名称",
         "type": "string",
-        "placeholder": "留空默认使用主机名，例如 office-rack-a",
-        "description": "连接此节点的远端用户看到的本机标识名称"
+        "placeholder": "默认主机名"
       },
       {
         "key": "listenHost",
@@ -43,8 +40,7 @@
         "type": "string",
         "default": "0.0.0.0",
         "placeholder": "0.0.0.0",
-        "required": true,
-        "description": "对等服务绑定的网卡地址（默认 0.0.0.0 监听全部网卡，也可绑定特定内网/Tailscale IP）"
+        "required": true
       },
       {
         "key": "listenPort",
@@ -52,56 +48,53 @@
         "type": "number",
         "default": 35679,
         "placeholder": "35679",
-        "required": true,
-        "description": "独立于 boardd 本地管理端口的对等互联端口（默认 35679）"
+        "required": true
       },
       {
         "key": "advertiseUrl",
-        "label": "对外连接地址（可选）",
+        "label": "对外地址",
         "type": "string",
-        "placeholder": "例如：192.168.1.10:35679 或 https://lab.example.com",
-        "description": "显示在「远程互联」页面供他人复制的连接地址；留空时自动检测本机 IP 与监听端口"
+        "placeholder": "IP:端口 或 https://域名",
+        "optional": true
       },
       {
         "key": "tlsEnabled",
-        "label": "启用 HTTPS (TLS)",
+        "label": "启用 HTTPS",
         "type": "boolean",
         "default": false,
-        "description": "开启后使用下方 PEM 证书与私钥提供 HTTPS 对等服务"
+        "optional": true
       },
       {
         "key": "tlsCertPath",
-        "label": "TLS 证书文件路径 (PEM)",
+        "label": "TLS 证书 (PEM)",
         "type": "string",
         "placeholder": "/path/to/fullchain.pem",
-        "description": "启用 HTTPS 时必填"
+        "optional": true
       },
       {
         "key": "tlsKeyPath",
-        "label": "TLS 私钥文件路径 (PEM)",
+        "label": "TLS 私钥 (PEM)",
         "type": "string",
         "placeholder": "/path/to/privkey.pem",
-        "description": "启用 HTTPS 时必填"
+        "optional": true
       },
       {
         "key": "blobMaxGb",
-        "label": "镜像缓存上限 (GB)",
+        "label": "缓存上限 (GB)",
         "type": "number",
         "default": 8,
         "placeholder": "8",
-        "description": "远端 Fastboot 启动/刷写上传的镜像按 SHA-256 去重缓存，超过上限自动按 LRU 清理"
+        "optional": true
       }
     ],
     "actions": [
       {
         "id": "status",
-        "label": "查看服务状态",
-        "description": "检查当前对等服务监听地址、在线 Token 连接数与缓存占用"
+        "label": "服务状态"
       },
       {
         "id": "purge-blobs",
-        "label": "清理镜像缓存",
-        "description": "删除本机已缓存的远端 Fastboot 镜像文件（不影响正在进行的任务）",
+        "label": "清理缓存",
         "danger": true
       }
     ]
