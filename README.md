@@ -11,6 +11,8 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
   - `tools/scan/`: One-click board scan with built-in `minor-board-info` probe firmware and configurable interaction rules (`lab.scan@1`, v0.1.0)
 - `firmware/`: Default bootloader and RAM-boot firmware packs
   - `firmware/default/`: Default K3 `FSBL.bin` and `u-boot-opensbi.itb` used when booting without explicit bootloaders (`lab.firmware@1`, v0.1.0)
+- `remote/`: Peer-to-peer remote board sharing and federation
+  - `remote/peer/`: Peer-to-peer remote sharing module with per-token slot ACL, expiration, live connection tracking, shared-slot FIFO queuing, remote console, and fastboot boot/flash (`lab.remote@1`, v0.1.0)
 
 ## Module Contract
 
