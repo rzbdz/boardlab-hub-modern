@@ -3,7 +3,7 @@
  * Build BoardLab module hub artifacts (.tgz packages + registry.json).
  *
  * Usage:
- *   node scripts/build-registry.mjs [--out dist] [--base-url https://gitlab.dc.com:8443/ai-tools/boardlab-hub/-/raw/main/dist/packages] [--name "BoardLab 官方源"]
+ *   node scripts/build-registry.mjs [--out dist] [--base-url https://gitlab.dc.com/troy/boardlab-hub/-/raw/main/dist/packages] [--name "BoardLab 官方源"]
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -35,7 +35,7 @@ const packagesDir = join(outDir, 'packages')
 const hubName = flags.get('name') ?? process.env.BOARDLAB_HUB_NAME ?? 'BoardLab 官方源 (boardlab-hub)'
 const defaultBaseUrl = process.env.CI_API_V4_URL && process.env.CI_PROJECT_ID
   ? `${process.env.CI_API_V4_URL}/projects/${process.env.CI_PROJECT_ID}/packages/generic`
-  : 'https://gitlab.dc.com:8443/ai-tools/boardlab-hub/-/raw/main/dist/packages'
+  : 'https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages'
 const baseUrl = (flags.get('base-url') ?? process.env.BOARDLAB_HUB_BASE_URL ?? defaultBaseUrl).replace(/\/$/, '')
 const useGitlabGeneric = baseUrl.includes('/packages/generic')
 

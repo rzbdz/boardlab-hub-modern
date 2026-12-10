@@ -30,5 +30,5 @@ node scripts/build-registry.mjs --out dist
 
 This packages every module into `dist/packages/<id>-<version>.tgz`, computes SHA-256 checksums, and emits `dist/registry.json`.
 
-- Official GitLab hub repository: `git@gitlab.dc.com:ai-tools/boardlab-hub.git`
+- Official GitLab hub repository: `git@gitlab.dc.com:troy/boardlab-hub.git`
 - `.gitlab-ci.yml` automatically builds packages and uploads both `.tgz` archives and `registry.json` to the GitLab Generic Package Registry on `main` and tags.
