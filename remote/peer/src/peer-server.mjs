@@ -135,7 +135,12 @@ export class PeerServer extends EventEmitter {
     await this.stopServerOnly()
     this.listenError = null
     try {
-      const handler = (req, res) => { void this.handleRequest(req, res) }
+      const handler = (req, res) => {
+        void this.handleRequest(req, res).catch(err => {
+          process.stderr.write(`[remote-peer] peer-server request error: ${err instanceof Error ? err.message : String(err)}\n`)
+          try { sendJson(res, 500, { error: '内部服务错误', code: 'hardware' }) } catch {}
+        })
+      }
       if (this.config.tlsEnabled) {
         if (!this.config.tlsCertPath || !this.config.tlsKeyPath) {
           throw new Error('已启用 HTTPS，但未填写 TLS 证书或私钥路径')
@@ -163,13 +168,19 @@ export class PeerServer extends EventEmitter {
     if (!this.unsubLocalEvents) {
       this.unsubLocalEvents = this.localBoardd.subscribeEvents((eventName, payload) => {
         if (eventName === 'changed' || eventName === 'lease-granted' || eventName === 'lease-stolen') {
-          void this.broadcastLocalEvent(eventName, payload)
+          void this.broadcastLocalEvent(eventName, payload).catch(err => {
+            process.stderr.write(`[remote-peer] broadcastLocalEvent failed: ${err instanceof Error ? err.message : String(err)}\n`)
+          })
         }
       })
     }
 
     if (!this.expiryTimer) {
-      this.expiryTimer = setInterval(() => { void this.checkExpirations() }, 5000)
+      this.expiryTimer = setInterval(() => {
+        void this.checkExpirations().catch(err => {
+          process.stderr.write(`[remote-peer] checkExpirations failed: ${err instanceof Error ? err.message : String(err)}\n`)
+        })
+      }, 5000)
       this.expiryTimer.unref()
     }
     this.emit('status-changed')
