@@ -55,7 +55,12 @@ export class IpcServer {
 
   async start() {
     if (existsSync(this.socketPath)) unlinkSync(this.socketPath)
-    this.server = createServer((req, res) => { void this.handle(req, res) })
+    this.server = createServer((req, res) => {
+      void this.handle(req, res).catch(err => {
+        process.stderr.write(`[remote-peer] ipc-server request error: ${err instanceof Error ? err.message : String(err)}\n`)
+        try { sendJson(res, 500, { error: '内部服务错误', code: 'hardware' }) } catch {}
+      })
+    })
     await new Promise((resolve, reject) => {
       this.server.once('error', reject)
       this.server.listen(this.socketPath, resolve)

@@ -73,8 +73,7 @@ async function handleNotification(msg) {
   }
 }
 
-const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
-rl.on('line', async line => {
+async function handleLine(line) {
   const trimmed = line.trim()
   if (!trimmed) return
   let msg
@@ -94,6 +93,13 @@ rl.on('line', async line => {
       error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
     }) + '\n')
   }
+}
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
+rl.on('line', line => {
+  void handleLine(line).catch(err => {
+    process.stderr.write(`[remote-peer] stdin line handler error: ${err instanceof Error ? err.message : String(err)}\n`)
+  })
 })
 
 let shuttingDown = false
@@ -107,8 +113,12 @@ async function shutdown() {
   process.exit(0)
 }
 
-process.on('SIGTERM', () => { void shutdown() })
-process.on('SIGINT', () => { void shutdown() })
+process.on('unhandledRejection', err => {
+  process.stderr.write(`[remote-peer] unhandledRejection: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`)
+})
+
+process.on('SIGTERM', () => { void shutdown().catch(() => process.exit(1)) })
+process.on('SIGINT', () => { void shutdown().catch(() => process.exit(1)) })
 
 void boot().catch(err => {
   process.stderr.write(`remote-peer boot failed: ${err instanceof Error ? err.stack : String(err)}\n`)

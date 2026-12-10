@@ -63,7 +63,7 @@ export class PeerClientManager extends EventEmitter {
       stopped: false,
     }
     this.connections.set(peerId, state)
-    void this.connectPeer(state)
+    void this.connectPeer(state).catch(err => this.handlePeerError(state, err))
   }
 
   stopPeer(peerId, notify = true) {
@@ -132,26 +132,50 @@ export class PeerClientManager extends EventEmitter {
       if (state.stopped) return
       this.openEventStream(state)
     } catch (err) {
-      if (state.stopped) return
-      const msg = err instanceof Error ? err.message : String(err)
-      state.connected = false
-      state.connecting = false
-      state.lastError = msg
-      this.db.updateRemotePeerRuntime(peer.id, { lastError: msg })
-      this.markBoardsOffline(state)
-      this.emit('peers-changed')
-      // Do not aggressively spin on permanent auth/expiry rejection (still retry slowly in case admin re-enables).
-      const delay = (err instanceof PeerRpcError && (err.status === 401 || err.status === 403)) ? 15_000 : state.backoffMs
+      this.handlePeerError(state, err)
+    }
+  }
+
+  handlePeerError(state, err) {
+    if (state.stopped || this.stopped) return
+    if (state.sseReq) {
+      const req = state.sseReq
+      state.sseReq = null
+      req.destroy()
+    }
+    const msg = err instanceof Error ? err.message : String(err)
+    state.connected = false
+    state.connecting = false
+    state.lastError = msg
+    try {
+      this.db.updateRemotePeerRuntime(state.peerId, { lastError: msg })
+    } catch {}
+    this.markBoardsOffline(state)
+    this.emit('peers-changed')
+    // Do not aggressively spin on permanent auth/expiry rejection (still retry slowly in case admin re-enables).
+    const delay = (err instanceof PeerRpcError && (err.status === 401 || err.status === 403)) ? 15_000 : state.backoffMs
+    if (!state.reconnectTimer) {
       state.backoffMs = Math.min(state.backoffMs * 2, 15_000)
       this.scheduleReconnect(state, delay)
     }
+  }
+
+  syncPeerBoardsSafely(state, onSuccess) {
+    return this.syncPeerBoards(state).then(
+      () => {
+        if (onSuccess && !state.stopped && !this.stopped) onSuccess()
+      },
+      err => {
+        this.handlePeerError(state, err)
+      },
+    )
   }
 
   scheduleReconnect(state, delayMs) {
     if (state.stopped || this.stopped || state.reconnectTimer) return
     state.reconnectTimer = setTimeout(() => {
       state.reconnectTimer = null
-      void this.connectPeer(state)
+      void this.connectPeer(state).catch(err => this.handlePeerError(state, err))
     }, delayMs)
     state.reconnectTimer.unref()
   }
@@ -191,15 +215,11 @@ export class PeerClientManager extends EventEmitter {
         const chunks = []
         res.on('data', c => chunks.push(c))
         res.on('end', () => {
+          if (state.stopped || state.sseReq !== req) return
           let msg = `对端返回 ${status}`
           try { msg = JSON.parse(Buffer.concat(chunks).toString('utf8')).error ?? msg } catch {}
-          state.connected = false
-          state.connecting = false
-          state.lastError = msg
-          this.db.updateRemotePeerRuntime(peer.id, { lastError: msg })
-          this.markBoardsOffline(state)
-          this.emit('peers-changed')
-          this.scheduleReconnect(state, status === 401 || status === 403 ? 15_000 : state.backoffMs)
+          state.sseReq = null
+          this.handlePeerError(state, new PeerRpcError(status, null, msg))
         })
         return
       }
@@ -225,7 +245,7 @@ export class PeerClientManager extends EventEmitter {
           try {
             const payload = JSON.parse(dataLine)
             if (eventName === 'changed') {
-              void this.syncPeerBoards(state)
+              void this.syncPeerBoardsSafely(state)
             } else if (eventName === 'revoked') {
               const reason = String(payload?.reason ?? 'Token 已失效')
               state.connected = false
@@ -238,16 +258,16 @@ export class PeerClientManager extends EventEmitter {
               const localBoard = this.localBoardName(peer.alias, payload.board)
               const mappedHolder = mapHolderForLocalView(payload.holder, this.selfNodeId, peer.alias)
               // If this node's user was promoted asynchronously, refresh cached remote token immediately.
-              void this.handleAsyncPromotion(peer, payload.board, mappedHolder).finally(() => {
-                void this.syncPeerBoards(state).then(() => {
+              void this.handleAsyncPromotion(peer, payload.board, mappedHolder)
+                .catch(() => {})
+                .then(() => this.syncPeerBoardsSafely(state, () => {
                   this.emit('boards-changed', { type: 'lease-granted', board: localBoard, holder: mappedHolder })
-                })
-              })
+                }))
             } else if (eventName === 'lease-stolen' && payload?.board) {
               const localBoard = this.localBoardName(peer.alias, payload.board)
               const from = mapHolderForLocalView(payload.from, this.selfNodeId, peer.alias)
               const by = mapHolderForLocalView(payload.by, this.selfNodeId, peer.alias)
-              void this.syncPeerBoards(state).then(() => {
+              void this.syncPeerBoardsSafely(state, () => {
                 this.emit('boards-changed', { type: 'lease-stolen', board: localBoard, from, by, reason: String(payload.reason ?? '') })
               })
             }
@@ -256,33 +276,28 @@ export class PeerClientManager extends EventEmitter {
       })
 
       const onDrop = () => {
-        if (state.stopped) return
+        if (state.stopped || state.sseReq !== req) return
         state.connected = false
         state.connecting = false
         state.sseReq = null
         this.markBoardsOffline(state)
         this.emit('peers-changed')
-        this.scheduleReconnect(state, state.backoffMs)
-        state.backoffMs = Math.min(state.backoffMs * 2, 15_000)
+        if (!state.reconnectTimer) {
+          this.scheduleReconnect(state, state.backoffMs)
+          state.backoffMs = Math.min(state.backoffMs * 2, 15_000)
+        }
       }
       res.on('end', onDrop)
       res.on('error', onDrop)
     })
 
     req.on('error', err => {
-      if (state.stopped) return
-      state.connected = false
-      state.connecting = false
+      if (state.stopped || state.sseReq !== req) return
       state.sseReq = null
-      state.lastError = err.message
-      this.db.updateRemotePeerRuntime(peer.id, { lastError: err.message })
-      this.markBoardsOffline(state)
-      this.emit('peers-changed')
-      this.scheduleReconnect(state, state.backoffMs)
-      state.backoffMs = Math.min(state.backoffMs * 2, 15_000)
+      this.handlePeerError(state, err)
     })
-    req.end()
     state.sseReq = req
+    req.end()
   }
 
   async handleAsyncPromotion(peer, remoteBoard, localHolder) {
