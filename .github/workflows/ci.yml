@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Packs every module and validates its manifest.
+      - name: Build the registry from the module sources
+        run: node scripts/build-registry.mjs --out "$RUNNER_TEMP/registry"
+      # BoardLab installs from the committed dist/, so it must list the
+      # module versions in the sources and carry the packages it names.
+      - name: Check dist/ lists the module versions in the sources
+        run: |
+          list() { jq -r '.modules[] | .id + "@" + .versions[0].version' "$1" | sort; }
+          diff -u <(list dist/registry.json) <(list "$RUNNER_TEMP/registry/registry.json")
+      - name: Check dist/packages matches the checksums in dist/registry.json
+        run: |
+          jq -r '.modules[].versions[0] | .sha256 + "  dist/packages/" + (.downloadUrl | split("/") | last)' dist/registry.json \
+            | sha256sum --check --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: registry
+          path: ${{ runner.temp }}/registry/
+          retention-days: 7
