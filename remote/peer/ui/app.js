@@ -143,6 +143,20 @@ function permSummary(p) {
   return tags.join(' / ')
 }
 
+/** 持有人：人显示名字，智能体显示「<所属人> 的 <客户端>」，再加上来源。 */
+function holderLabel(h, { self = false } = {}) {
+  if (!h) return ''
+  const who = h.kind === 'user'
+    ? h.name
+    : `${h.owner || '未知用户'} 的 ${h.client}`
+  const from = self ? '本机' : h.origin ? `来自 ${h.origin}` : ''
+  return from ? `${who}（${from}）` : who
+}
+
+function heldSummary(items) {
+  return items.map(item => `${item.board} 由 ${item.label} 占用`).join('；')
+}
+
 function renderTokenRow(tk) {
   const st = tokenStatus(tk)
   const exp = tk.expiresAt ? `至 ${shortTime(tk.expiresAt)}` : '永久'
@@ -153,6 +167,7 @@ function renderTokenRow(tk) {
     perms,
     tk.status === 'disconnected' && tk.lastDisconnectedAt ? `断连于 ${shortTime(tk.lastDisconnectedAt)}` : '',
   ].filter(Boolean)
+  const held = heldSummary((tk.held ?? []).map(item => ({ board: item.board, label: holderLabel(item.holder) })))
 
   return `
     <div class="rp-row ${tk.status === 'disabled' || tk.status === 'expired' ? 'is-muted' : ''}" data-token-id="${esc(tk.id)}">
@@ -162,6 +177,7 @@ function renderTokenRow(tk) {
           <code>${esc(tk.tokenPrefix)}…</code>
         </div>
         <div class="rp-row-sub">${esc(subParts.join(' · '))}</div>
+        ${held ? `<div class="rp-row-sub">${esc(held)}</div>` : ''}
       </div>
       <span class="rp-status ${st.tone}"><i class="rp-dot"></i>${esc(st.text)}</span>
       <div class="rp-row-actions">
@@ -185,6 +201,9 @@ function renderPeerRow(peer) {
         peer.remoteRemark ? `授权：${peer.remoteRemark}` : '',
         peer.remoteExpiresAt ? `至 ${shortTime(peer.remoteExpiresAt)}` : '',
       ].filter(Boolean).join(' · ')
+  const held = hasErr ? '' : heldSummary(peer.boards
+    .filter(b => b.holder)
+    .map(b => ({ board: b.remoteBoard ?? b.name, label: holderLabel(b.holder, { self: b.holder.self }) })))
 
   return `
     <div class="rp-row ${!peer.enabled ? 'is-muted' : ''}" data-peer-id="${esc(peer.id)}">
@@ -194,6 +213,7 @@ function renderPeerRow(peer) {
           <code>${esc(peer.address)}</code>
         </div>
         <div class="rp-row-sub ${hasErr ? 'is-err' : ''}">${esc(sub)}</div>
+        ${held ? `<div class="rp-row-sub">${esc(held)}</div>` : ''}
       </div>
       <span class="rp-status ${st.tone}"><i class="rp-dot"></i>${esc(st.text)}</span>
       <div class="rp-row-actions">

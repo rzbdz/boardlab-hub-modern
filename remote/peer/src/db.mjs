@@ -5,6 +5,7 @@
  * - remote_peers (inbound connections to remote BoardLab nodes)
  * - peer_lease_tokens (cached remote lease tokens held by local users/agents)
  * - host_lease_tokens (cached local lease tokens granted to remote tokens, used for clean revoke/expiry unlock)
+ * - local_holders (holders this node has sent to remote hosts, used to recognise its own leases there)
  */
 import { DatabaseSync } from 'node:sqlite'
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -77,6 +78,10 @@ export class PeerDb {
         local_token TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (token_id, local_board, canonical_holder)
+      );
+      CREATE TABLE IF NOT EXISTS local_holders (
+        holder TEXT PRIMARY KEY,
+        last_used_at TEXT NOT NULL
       );
     `)
     if (!this.getMeta('node_id')) {
@@ -286,6 +291,31 @@ export class PeerDb {
       VALUES(?,?,?,?,?)
       ON CONFLICT(token_id, local_board, canonical_holder) DO UPDATE SET local_token=excluded.local_token, updated_at=excluded.updated_at
     `).run(tokenId, localBoard, canonicalHolder, localToken, new Date().toISOString())
+  }
+
+  getHostLeaseToken(tokenId, localBoard, canonicalHolder) {
+    const row = this.db.prepare('SELECT local_token FROM host_lease_tokens WHERE token_id=? AND local_board=? AND canonical_holder=?')
+      .get(tokenId, localBoard, canonicalHolder)
+    return row ? String(row.local_token) : null
+  }
+
+  // ---------- local holders ----------
+
+  touchLocalHolder(holder, at = new Date().toISOString()) {
+    this.db.prepare(`
+      INSERT INTO local_holders(holder, last_used_at) VALUES(?,?)
+      ON CONFLICT(holder) DO UPDATE SET last_used_at=excluded.last_used_at
+    `).run(holder, at)
+  }
+
+  /** Holders used since `sinceIso`, plus every holder that still has a cached remote lease token. */
+  listLocalHolders(sinceIso) {
+    this.db.prepare('DELETE FROM local_holders WHERE last_used_at < ?').run(sinceIso)
+    const rows = this.db.prepare(`
+      SELECT holder, last_used_at AS at FROM local_holders
+      UNION SELECT local_holder AS holder, updated_at AS at FROM peer_lease_tokens
+    `).all()
+    return rows.map(row => ({ holder: String(row.holder), lastUsedAt: String(row.at) }))
   }
 
   listHostLeaseTokensForToken(tokenId) {

@@ -15,13 +15,18 @@ import {
   DEFAULT_LISTEN_PORT,
   decodeRemoteHolder,
   encodeRemoteHolder,
+  encodeRemoteHolderV1,
+  isRemotePerson,
   isTokenExpired,
+  legacyHolderAliases,
   sha256Hex,
 } from './identity.mjs'
 import { LocalBoarddError } from './local-boardd.mjs'
 
 const SHA256_RE = /^[0-9a-f]{64}$/
 const PROTOCOL_VERSION = 1
+// Advertised in health, handshake and hello: this host encodes agents as `agent:` instead of turning them into people.
+const AGENT_HOLDERS = true
 const MAX_JSON_BYTES = 2 * 1024 * 1024
 
 function detectLocalIp() {
@@ -447,9 +452,12 @@ export class PeerServer extends EventEmitter {
       if (!s) return fallback
       try { return decodeURIComponent(s) } catch { return s }
     }
+    // The caller is decoded verbatim: trimming would turn ` user:x` into a person.
+    const rawCaller = req.headers['x-boardlab-caller'] ?? body.caller
+    let caller = typeof rawCaller === 'string' ? rawCaller : ''
+    try { caller = decodeURIComponent(caller) } catch {}
     const peerNodeId = safeDecode(req.headers['x-boardlab-node-id'] ?? body.peerNodeId, 'n_unknown')
     const peerNodeName = safeDecode(req.headers['x-boardlab-node-name'] ?? body.peerNodeName, 'remote-peer')
-    const caller = safeDecode(req.headers['x-boardlab-caller'] ?? body.caller, 'user:remote')
     const leaseToken = typeof req.headers['x-boardlab-lease-token'] === 'string' && req.headers['x-boardlab-lease-token']
       ? req.headers['x-boardlab-lease-token']
       : (typeof body.leaseToken === 'string' && body.leaseToken ? body.leaseToken : null)
@@ -490,7 +498,7 @@ export class PeerServer extends EventEmitter {
     const pathname = url.pathname
 
     if (req.method === 'GET' && pathname === '/peer/v1/health') {
-      return sendJson(res, 200, { ok: true, protocolVersion: PROTOCOL_VERSION, nodeId: this.nodeId, nodeName: this.nodeName })
+      return sendJson(res, 200, { ok: true, protocolVersion: PROTOCOL_VERSION, agentHolders: AGENT_HOLDERS, nodeId: this.nodeId, nodeName: this.nodeName })
     }
 
     const auth = this.authenticate(req)
@@ -502,6 +510,7 @@ export class PeerServer extends EventEmitter {
         return sendJson(res, 200, {
           ok: true,
           protocolVersion: PROTOCOL_VERSION,
+          agentHolders: AGENT_HOLDERS,
           nodeId: this.nodeId,
           nodeName: this.nodeName,
           tokenId: token.id,
@@ -592,7 +601,7 @@ export class PeerServer extends EventEmitter {
     this.db.markTokenConnected(token.id, { nodeId: meta.peerNodeId, nodeName: meta.peerNodeName, remoteAddress })
     this.emit('tokens-changed')
 
-    res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, nodeId: this.nodeId, nodeName: this.nodeName, tokenId: token.id })}\n\n`)
+    res.write(`event: hello\ndata: ${JSON.stringify({ ok: true, protocolVersion: PROTOCOL_VERSION, agentHolders: AGENT_HOLDERS, nodeId: this.nodeId, nodeName: this.nodeName, tokenId: token.id })}\n\n`)
 
     let cleaned = false
     const cleanup = () => {
@@ -680,12 +689,25 @@ export class PeerServer extends EventEmitter {
 
     const body = await readJson(req)
     const meta = this.peerMetaFromReq(req, body)
-    const canonicalHolder = encodeRemoteHolder({
-      caller: meta.caller,
-      remark: token.remark,
-      peerNodeId: meta.peerNodeId,
-      tokenId: token.id,
-    })
+    const origin = { remark: token.remark, peerNodeId: meta.peerNodeId, tokenId: token.id }
+    const canonicalHolder = encodeRemoteHolder({ caller: meta.caller, ...origin })
+    // How 0.1.x encoded this caller, possibly under its name from before boardd gave agents owners.
+    const olderHolders = [...new Set([meta.caller, ...legacyHolderAliases(meta.caller)]
+      .map(caller => encodeRemoteHolderV1({ caller, ...origin })))]
+      .filter(holder => holder !== canonicalHolder)
+    const person = isRemotePerson(canonicalHolder)
+    // A person may still use a lease taken before the upgrade by name; the host kept its token under the old holder.
+    let leaseToken = meta.leaseToken
+    if (!leaseToken && person) {
+      for (const holder of olderHolders.filter(isRemotePerson)) {
+        leaseToken = this.db.getHostLeaseToken(token.id, boardName, holder)
+        if (leaseToken) break
+      }
+    }
+    const rememberLease = result => {
+      if (!result.token) return
+      this.db.setHostLeaseToken(token.id, boardName, result.lease?.holder ?? canonicalHolder, result.token)
+    }
 
     if (action === 'lock') {
       this.requirePerm(token, 'control', '控制与拿锁')
@@ -697,47 +719,60 @@ export class PeerServer extends EventEmitter {
         purpose: String(body.purpose ?? ''),
         queue,
       }, { holder: canonicalHolder, signal: abort.signal })
-      if (result.token) {
-        this.db.setHostLeaseToken(token.id, boardName, canonicalHolder, result.token)
-      }
+      rememberLease(result)
       return sendJson(res, 200, result)
     }
 
     if (action === 'unqueue') {
       this.requirePerm(token, 'control', '控制与拿锁')
-      await this.localBoardd.call('POST', '/api/unqueue', { board: boardName }, { holder: canonicalHolder })
+      try {
+        await this.localBoardd.call('POST', '/api/unqueue', { board: boardName }, { holder: canonicalHolder })
+      } catch (err) {
+        // A queue entry from before the upgrade is stored under the caller's old holder.
+        if (!(err instanceof LocalBoarddError) || err.code !== 'not-found' || !olderHolders.length) throw err
+        let removed = false
+        for (const holder of olderHolders) {
+          try {
+            await this.localBoardd.call('POST', '/api/unqueue', { board: boardName }, { holder })
+            removed = true
+            break
+          } catch {}
+        }
+        if (!removed) throw err
+      }
       return sendJson(res, 200, { ok: true })
     }
 
     if (action === 'unlock') {
       this.requirePerm(token, 'control', '控制与拿锁')
-      await this.localBoardd.call('POST', '/api/unlock', { board: boardName, token: meta.leaseToken }, { holder: canonicalHolder })
-      this.db.setHostLeaseToken(token.id, boardName, canonicalHolder, null)
+      await this.localBoardd.call('POST', '/api/unlock', { board: boardName, token: leaseToken }, { holder: canonicalHolder })
+      for (const holder of [canonicalHolder, ...olderHolders]) this.db.setHostLeaseToken(token.id, boardName, holder, null)
       return sendJson(res, 200, { ok: true })
     }
 
     if (action === 'steal') {
       this.requirePerm(token, 'control', '控制与拿锁')
       this.requirePerm(token, 'steal', '允许抢锁')
+      if (!person) {
+        return sendJson(res, 403, { error: '只有人可以抢锁，智能体请排队等待', code: 'forbidden' })
+      }
       const result = await this.localBoardd.call('POST', '/api/steal', {
         board: boardName,
         reason: String(body.reason ?? ''),
       }, { holder: canonicalHolder })
-      if (result.token) {
-        this.db.setHostLeaseToken(token.id, boardName, canonicalHolder, result.token)
-      }
+      rememberLease(result)
       return sendJson(res, 200, result)
     }
 
     if (action === 'reset') {
       this.requirePerm(token, 'control', '控制与拿锁')
-      await this.localBoardd.call('POST', '/api/reset', { board: boardName, token: meta.leaseToken }, { holder: canonicalHolder })
+      await this.localBoardd.call('POST', '/api/reset', { board: boardName, token: leaseToken }, { holder: canonicalHolder })
       return sendJson(res, 200, { ok: true })
     }
 
     if (action === 'fastboot') {
       this.requirePerm(token, 'control', '控制与拿锁')
-      await this.localBoardd.call('POST', '/api/fastboot', { board: boardName, token: meta.leaseToken }, { holder: canonicalHolder })
+      await this.localBoardd.call('POST', '/api/fastboot', { board: boardName, token: leaseToken }, { holder: canonicalHolder })
       return sendJson(res, 200, { ok: true })
     }
 
@@ -750,7 +785,7 @@ export class PeerServer extends EventEmitter {
         newline: body.newline,
         wait: body.wait,
         timeoutMs: body.timeoutMs,
-        token: meta.leaseToken,
+        token: leaseToken,
       }, { holder: canonicalHolder })
       return sendJson(res, 200, result)
     }
@@ -764,7 +799,7 @@ export class PeerServer extends EventEmitter {
         die: body.die,
         action: fbAction,
         arg: body.arg,
-        token: meta.leaseToken,
+        token: leaseToken,
       }, { holder: canonicalHolder })
       return sendJson(res, 200, result)
     }
@@ -780,7 +815,7 @@ export class PeerServer extends EventEmitter {
           board: boardName,
           die: body.die,
           files: [blobPath],
-          token: meta.leaseToken,
+          token: leaseToken,
         }, { holder: canonicalHolder })
         return sendJson(res, 200, result)
       }
@@ -788,7 +823,7 @@ export class PeerServer extends EventEmitter {
         board: boardName,
         die: body.die,
         firmware: String(body.firmware ?? ''),
-        token: meta.leaseToken,
+        token: leaseToken,
       }, { holder: canonicalHolder })
       return sendJson(res, 200, result)
     }
@@ -810,7 +845,7 @@ export class PeerServer extends EventEmitter {
         board: boardName,
         die: body.die,
         files: localFiles,
-        token: meta.leaseToken,
+        token: leaseToken,
       }, { holder: canonicalHolder })
       return sendJson(res, 200, result)
     }
@@ -831,7 +866,7 @@ export class PeerServer extends EventEmitter {
         partition: String(body.partition ?? ''),
         file: blobPath,
         reboot: body.reboot === true,
-        token: meta.leaseToken,
+        token: leaseToken,
       }, { holder: canonicalHolder })
       return sendJson(res, 200, result)
     }

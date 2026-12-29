@@ -7,6 +7,8 @@
 import { createServer } from 'node:http'
 import { chmodSync, existsSync, unlinkSync } from 'node:fs'
 import {
+  decodeRemoteHolder,
+  describeHolder,
   generatePeerId,
   generateShareToken,
   generateTokenId,
@@ -285,6 +287,8 @@ export class IpcServer {
   async buildOverview() {
     let localSlots = []
     let localBoards = []
+    /** Map<tokenId, { board, holder }[]>: local boards currently held through each share token. */
+    const heldByToken = new Map()
     try {
       const state = await this.localBoardd.call('GET', '/api/state')
       // Strictly exclude remote-mounted boards & lab boards: remote slots cannot be re-shared!
@@ -299,6 +303,12 @@ export class IpcServer {
         board: boardBySlot.get(s.slot)?.name ?? null,
         product: boardBySlot.get(s.slot)?.product ?? null,
       }))
+      for (const b of physicalBoards) {
+        const tokenId = b.lease ? decodeRemoteHolder(b.lease.holder)?.tokenId : null
+        if (!tokenId) continue
+        if (!heldByToken.has(tokenId)) heldByToken.set(tokenId, [])
+        heldByToken.get(tokenId).push({ board: b.name, holder: describeHolder(b.lease.holder) })
+      }
       localBoards = physicalBoards.map(b => ({
         name: b.name,
         slot: b.slot,
@@ -311,7 +321,7 @@ export class IpcServer {
       self: this.peerServer.statusSummary(),
       localSlots,
       localBoards,
-      tokens: this.peerServer.listTokenViews(),
+      tokens: this.peerServer.listTokenViews().map(tk => ({ ...tk, held: heldByToken.get(tk.id) ?? [] })),
       peers: this.peerClient.listPeerViews(),
     }
   }

@@ -8,7 +8,17 @@ import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createReadStream, statSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
-import { mapHolderForLocalView, normalizePeerAddress } from './identity.mjs'
+import {
+  describeHolder,
+  legacyCallerFor,
+  legacyHolderAliases,
+  mapHolderForLocalView,
+  normalizePeerAddress,
+  parseCaller,
+} from './identity.mjs'
+
+const LOCAL_HOLDER_TTL_MS = 30 * 24 * 3600 * 1000
+const LOCAL_HOLDER_TOUCH_MS = 3600 * 1000
 
 export class PeerRpcError extends Error {
   constructor(status, code, message) {
@@ -26,6 +36,37 @@ export class PeerClientManager extends EventEmitter {
     /** Map<peerId, PeerConnectionState> */
     this.connections = new Map()
     this.stopped = false
+    /** Map<localHolder, lastUsedMs>: holders this node has sent, to recognise its own leases on remote hosts. */
+    this.localHolders = new Map()
+    for (const row of this.db.listLocalHolders(new Date(Date.now() - LOCAL_HOLDER_TTL_MS).toISOString())) {
+      const at = Date.parse(row.lastUsedAt) || 0
+      if (at >= (this.localHolders.get(row.holder) ?? 0)) this.localHolders.set(row.holder, at)
+    }
+  }
+
+  rememberHolder(holder) {
+    if (typeof holder !== 'string' || !holder) return
+    const now = Date.now()
+    const last = this.localHolders.get(holder)
+    if (last !== undefined && now - last < LOCAL_HOLDER_TOUCH_MS) return
+    this.localHolders.set(holder, now)
+    try { this.db.touchLocalHolder(holder, new Date(now).toISOString()) } catch {}
+  }
+
+  /** The caller sent for `holder`: as is to hosts that advertise agent holders, else in a form they keep apart from people. */
+  remoteCaller(peer, holder) {
+    this.rememberHolder(holder)
+    const raw = typeof holder === 'string' ? holder : ''
+    return this.connections.get(peer.id)?.agentHolders ? raw : legacyCallerFor(raw)
+  }
+
+  describeLocalView(holder) {
+    const self = this.localHolders.has(holder)
+    return { ...describeHolder(holder, { local: self }), self }
+  }
+
+  mapHolder(peer, holder) {
+    return mapHolderForLocalView(holder, this.selfNodeId, peer.alias, this.localHolders.keys())
   }
 
   get selfNodeId() {
@@ -59,6 +100,7 @@ export class PeerClientManager extends EventEmitter {
       backoffMs: 1000,
       boards: [],
       permissions: null,
+      agentHolders: false,
       lastError: null,
       stopped: false,
     }
@@ -121,6 +163,8 @@ export class PeerClientManager extends EventEmitter {
       if (hs.nodeId === this.selfNodeId) {
         throw new PeerRpcError(400, 'invalid', '不能连接本机自身节点')
       }
+      // Hosts before 0.2.0 do not advertise agent holders and would make agents people.
+      state.agentHolders = hs.agentHolders === true
       this.db.updateRemotePeerRuntime(peer.id, {
         remoteNodeId: hs.nodeId ?? null,
         remoteNodeName: hs.nodeName ?? null,
@@ -244,7 +288,9 @@ export class PeerClientManager extends EventEmitter {
           if (!eventName || !dataLine) continue
           try {
             const payload = JSON.parse(dataLine)
-            if (eventName === 'changed') {
+            if (eventName === 'hello') {
+              state.agentHolders = payload?.agentHolders === true
+            } else if (eventName === 'changed') {
               void this.syncPeerBoardsSafely(state)
             } else if (eventName === 'revoked') {
               const reason = String(payload?.reason ?? 'Token 已失效')
@@ -256,7 +302,7 @@ export class PeerClientManager extends EventEmitter {
               this.emit('boards-changed', { type: 'changed', board: null })
             } else if (eventName === 'lease-granted' && payload?.board) {
               const localBoard = this.localBoardName(peer.alias, payload.board)
-              const mappedHolder = mapHolderForLocalView(payload.holder, this.selfNodeId, peer.alias)
+              const mappedHolder = this.mapHolder(peer, payload.holder)
               // If this node's user was promoted asynchronously, refresh cached remote token immediately.
               void this.handleAsyncPromotion(peer, payload.board, mappedHolder)
                 .catch(() => {})
@@ -265,8 +311,8 @@ export class PeerClientManager extends EventEmitter {
                 }))
             } else if (eventName === 'lease-stolen' && payload?.board) {
               const localBoard = this.localBoardName(peer.alias, payload.board)
-              const from = mapHolderForLocalView(payload.from, this.selfNodeId, peer.alias)
-              const by = mapHolderForLocalView(payload.by, this.selfNodeId, peer.alias)
+              const from = this.mapHolder(peer, payload.from)
+              const by = this.mapHolder(peer, payload.by)
               void this.syncPeerBoardsSafely(state, () => {
                 this.emit('boards-changed', { type: 'lease-stolen', board: localBoard, from, by, reason: String(payload.reason ?? '') })
               })
@@ -301,13 +347,14 @@ export class PeerClientManager extends EventEmitter {
   }
 
   async handleAsyncPromotion(peer, remoteBoard, localHolder) {
-    if (!localHolder.startsWith('user:')) return
+    // Only a person of this node may claim a lease by name; agents keep the token from their own lock call.
+    if (!this.localHolders.has(localHolder) || parseCaller(localHolder).kind !== 'user') return
     try {
       const baseUrl = normalizePeerAddress(peer.address)
       const res = await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/lock`, {
         purpose: '排队自动晋升',
         queue: 'none',
-      }, { caller: localHolder, timeoutMs: 8000 })
+      }, { caller: this.remoteCaller(peer, localHolder), timeoutMs: 8000 })
       if (res?.token) {
         this.db.setPeerLeaseToken(peer.id, remoteBoard, localHolder, res.token)
       }
@@ -331,12 +378,12 @@ export class PeerClientManager extends EventEmitter {
       const rb = item.board
       const localName = this.localBoardName(peer.alias, rb.name)
       const lease = rb.lease
-        ? { ...rb.lease, board: localName, holder: mapHolderForLocalView(rb.lease.holder, this.selfNodeId, peer.alias) }
+        ? { ...rb.lease, board: localName, holder: this.mapHolder(peer, rb.lease.holder) }
         : null
       const waiters = (rb.waiters ?? []).map(w => ({
         ...w,
         board: localName,
-        holder: mapHolderForLocalView(w.holder, this.selfNodeId, peer.alias),
+        holder: this.mapHolder(peer, w.holder),
       }))
       const chips = (rb.chips ?? []).map(chip => ({
         board: localName,
@@ -431,6 +478,7 @@ export class PeerClientManager extends EventEmitter {
           remoteSlot: b.remote?.remoteSlot ?? null,
           product: b.product,
           busy: Boolean(b.lease),
+          holder: b.lease ? this.describeLocalView(b.lease.holder) : null,
         })),
       }
     })
@@ -450,7 +498,12 @@ export class PeerClientManager extends EventEmitter {
 
   resolveLeaseToken(peer, remoteBoard, holder, explicitToken) {
     if (explicitToken) return explicitToken
-    return this.db.getPeerLeaseToken(peer.id, remoteBoard, holder)
+    // A lease taken before boardd gave agents owners is cached under the holder's old name.
+    for (const key of [holder, ...legacyHolderAliases(holder)]) {
+      const token = this.db.getPeerLeaseToken(peer.id, remoteBoard, key)
+      if (token) return token
+    }
+    return null
   }
 
   async lockBoard(localBoardName, holder, purpose, queue, signal) {
@@ -458,20 +511,20 @@ export class PeerClientManager extends EventEmitter {
     const res = await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/lock`, {
       purpose,
       queue,
-    }, { caller: holder, signal, timeoutMs: queue === 'wait' ? undefined : 30_000 })
+    }, { caller: this.remoteCaller(peer, holder), signal, timeoutMs: queue === 'wait' ? undefined : 30_000 })
     if (res.token) {
       this.db.setPeerLeaseToken(peer.id, remoteBoard, holder, res.token)
     }
     await this.syncPeerBoards(state).catch(() => {})
     return {
       ...res,
-      lease: res.lease ? { ...res.lease, board: localBoardName, holder: mapHolderForLocalView(res.lease.holder, this.selfNodeId, peer.alias) } : null,
+      lease: res.lease ? { ...res.lease, board: localBoardName, holder: this.mapHolder(peer, res.lease.holder) } : null,
     }
   }
 
   async unqueueBoard(localBoardName, holder) {
     const { peer, state, remoteBoard, baseUrl } = this.resolveBoardTarget(localBoardName)
-    await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/unqueue`, {}, { caller: holder, timeoutMs: 15_000 })
+    await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/unqueue`, {}, { caller: this.remoteCaller(peer, holder), timeoutMs: 15_000 })
     await this.syncPeerBoards(state).catch(() => {})
   }
 
@@ -479,11 +532,11 @@ export class PeerClientManager extends EventEmitter {
     const { peer, state, remoteBoard, baseUrl } = this.resolveBoardTarget(localBoardName)
     const leaseToken = this.resolveLeaseToken(peer, remoteBoard, holder, token)
     await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/unlock`, {}, {
-      caller: holder,
+      caller: this.remoteCaller(peer, holder),
       leaseToken,
       timeoutMs: 15_000,
     })
-    this.db.setPeerLeaseToken(peer.id, remoteBoard, holder, null)
+    for (const key of [holder, ...legacyHolderAliases(holder)]) this.db.setPeerLeaseToken(peer.id, remoteBoard, key, null)
     await this.syncPeerBoards(state).catch(() => {})
   }
 
@@ -491,14 +544,14 @@ export class PeerClientManager extends EventEmitter {
     const { peer, state, remoteBoard, baseUrl } = this.resolveBoardTarget(localBoardName)
     const res = await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/steal`, {
       reason,
-    }, { caller: holder, timeoutMs: 15_000 })
+    }, { caller: this.remoteCaller(peer, holder), timeoutMs: 15_000 })
     if (res.token) {
       this.db.setPeerLeaseToken(peer.id, remoteBoard, holder, res.token)
     }
     await this.syncPeerBoards(state).catch(() => {})
     return {
       ...res,
-      lease: res.lease ? { ...res.lease, board: localBoardName, holder: mapHolderForLocalView(res.lease.holder, this.selfNodeId, peer.alias) } : null,
+      lease: res.lease ? { ...res.lease, board: localBoardName, holder: this.mapHolder(peer, res.lease.holder) } : null,
     }
   }
 
@@ -506,7 +559,7 @@ export class PeerClientManager extends EventEmitter {
     const { peer, state, remoteBoard, baseUrl } = this.resolveBoardTarget(localBoardName)
     const leaseToken = this.resolveLeaseToken(peer, remoteBoard, holder, token)
     await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/reset`, {}, {
-      caller: holder,
+      caller: this.remoteCaller(peer, holder),
       leaseToken,
       timeoutMs: 60_000,
     })
@@ -517,7 +570,7 @@ export class PeerClientManager extends EventEmitter {
     const { peer, state, remoteBoard, baseUrl } = this.resolveBoardTarget(localBoardName)
     const leaseToken = this.resolveLeaseToken(peer, remoteBoard, holder, token)
     await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/fastboot`, {}, {
-      caller: holder,
+      caller: this.remoteCaller(peer, holder),
       leaseToken,
       timeoutMs: 60_000,
     })
@@ -539,7 +592,7 @@ export class PeerClientManager extends EventEmitter {
       die: input.die,
       action: input.action,
       arg: input.arg,
-    }, { caller: holder, leaseToken, timeoutMs: 120_000 })
+    }, { caller: this.remoteCaller(peer, holder), leaseToken, timeoutMs: 120_000 })
   }
 
   async logBoard(localBoardName, die, lines = 200) {
@@ -558,7 +611,7 @@ export class PeerClientManager extends EventEmitter {
       newline: input.newline,
       wait: input.wait,
       timeoutMs: input.timeoutMs,
-    }, { caller: holder, leaseToken, timeoutMs })
+    }, { caller: this.remoteCaller(peer, holder), leaseToken, timeoutMs })
   }
 
   proxyConsole(localBoardName, die, req, res) {
@@ -673,7 +726,7 @@ export class PeerClientManager extends EventEmitter {
       body.sha256 = input.file.sha256
     }
     const res = await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/stage`, body, {
-      caller: holder,
+      caller: this.remoteCaller(peer, holder),
       leaseToken,
       timeoutMs: 180_000,
     })
@@ -692,7 +745,7 @@ export class PeerClientManager extends EventEmitter {
     const res = await this.rpcJson(baseUrl, peer.token, peer.insecureTls, 'POST', `/peer/v1/boards/${encodeURIComponent(remoteBoard)}/boot`, {
       die: input.die,
       files,
-    }, { caller: holder, leaseToken, timeoutMs: 600_000 })
+    }, { caller: this.remoteCaller(peer, holder), leaseToken, timeoutMs: 600_000 })
     await this.syncPeerBoards(state).catch(() => {})
     return res
   }
@@ -706,7 +759,7 @@ export class PeerClientManager extends EventEmitter {
       partition: input.partition,
       sha256: input.file.sha256,
       reboot: input.reboot === true,
-    }, { caller: holder, leaseToken, timeoutMs: 600_000 })
+    }, { caller: this.remoteCaller(peer, holder), leaseToken, timeoutMs: 600_000 })
     await this.syncPeerBoards(state).catch(() => {})
     return res
   }
