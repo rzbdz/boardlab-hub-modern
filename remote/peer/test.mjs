@@ -7,7 +7,7 @@ import { join } from 'node:path'
 // A namespace import keeps the file loadable against older sources, so single tests can be compared across versions.
 import * as identity from './src/identity.mjs'
 import { PeerDb } from './src/db.mjs'
-import { PeerClientManager } from './src/peer-client.mjs'
+import { PeerClientManager, PeerRpcError } from './src/peer-client.mjs'
 import { PeerServer } from './src/peer-server.mjs'
 import { LocalBoarddError } from './src/local-boardd.mjs'
 
@@ -751,4 +751,174 @@ describe('remote-peer mixed versions', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+})
+
+const CLAIM_PURPOSE = '排队自动晋升'
+
+/**
+ * A host at the client's RPC boundary. Lock and steal requests wait until the test processes them, and each
+ * one processed issues a new token, as boardd does for a holder locking again.
+ */
+class ScheduledHost {
+  constructor() {
+    this.lease = null
+    this.waiters = []
+    this.pending = []
+    this.processed = []
+    this.issued = 0
+    this.arrived = null
+  }
+
+  install(client) {
+    client.rpcJson = (baseUrl, token, insecureTls, method, path, body, options = {}) => {
+      if (method === 'GET') {
+        return Promise.resolve({ boards: [{ board: { name: 'k3', slot: 0, chips: [], lease: this.lease?.lease ?? null, waiters: [] }, canReset: true }] })
+      }
+      const action = path.split('/').pop()
+      if (action === 'reset') {
+        return this.lease && options.leaseToken === this.lease.token
+          ? Promise.resolve({ ok: true })
+          : Promise.reject(new PeerRpcError(423, 'locked', `正被 ${this.lease?.lease.holder} 使用`))
+      }
+      return new Promise((resolve, reject) => {
+        this.pending.push({ action, caller: options.caller, body, resolve, reject })
+        this.arrived?.()
+      })
+    }
+  }
+
+  grant(holder) {
+    const token = `tok-${++this.issued}`
+    this.lease = { lease: { board: 'k3', holder, purpose: 'p' }, token }
+    return { lease: this.lease.lease, token, queued: null }
+  }
+
+  process(req) {
+    this.processed.push(req)
+    if (req.action === 'steal' || !this.lease || this.lease.lease.holder === req.caller) return req.resolve(this.grant(req.caller))
+    if (req.body.queue === 'join' || req.body.queue === 'wait') {
+      this.waiters.push({ holder: req.caller, resolve: req.body.queue === 'wait' ? req.resolve : null })
+      if (req.body.queue === 'join') req.resolve({ lease: null, token: null, queued: { position: this.waiters.length } })
+      return
+    }
+    req.reject(new PeerRpcError(423, 'locked', `正被 ${this.lease.lease.holder} 使用`))
+  }
+
+  /** Processes the requests in flight with a background claim last, the order that would kill a caller's token. */
+  flush() {
+    const claim = req => (req.body?.purpose === CLAIM_PURPOSE ? 1 : 0)
+    for (const req of this.pending.splice(0).sort((a, b) => claim(a) - claim(b))) this.process(req)
+  }
+
+  /** The lease ends and boardd gives it to the first waiter; a `wait` call returns its token now. */
+  promote() {
+    const next = this.waiters.shift()
+    const granted = this.grant(next.holder)
+    next.resolve?.(granted)
+  }
+
+  /** Processes requests as they arrive until `done` settles. */
+  async drive(done) {
+    let finished = false
+    const settled = done.then(() => { finished = true }, () => { finished = true })
+    for (;;) {
+      this.flush()
+      if (finished) return done
+      await Promise.race([settled, new Promise(resolve => { this.arrived = resolve })])
+      this.arrived = null
+    }
+  }
+}
+
+async function withScheduledHost(fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'peer-client-test-'))
+  const db = new PeerDb(dir)
+  db.insertRemotePeer({ id: 'pr_x', alias: 'lab-a', remark: null, address: 'http://127.0.0.1:1', token: 't', enabled: true, insecureTls: false, createdAt: new Date().toISOString() })
+  const client = new PeerClientManager(db, () => 'client')
+  client.connections.set('pr_x', { peerId: 'pr_x', connected: true, agentHolders: true, stopped: false, boards: [{ name: 'lab-a-k3', remote: { remoteBoard: 'k3' } }] })
+  const host = new ScheduledHost()
+  host.install(client)
+  try {
+    await fn({ client, host, peer: db.getRemotePeer('pr_x') })
+  } finally {
+    client.stopAll()
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const PERSON = 'user:a@corp.com'
+
+async function queueBehindOther(client, host) {
+  host.grant('user:other')
+  const queued = await host.drive(client.lockBoard('lab-a-k3', PERSON, 'p', 'join'))
+  assert.ok(queued.queued)
+  assert.equal(queued.token, null)
+}
+
+describe('remote-peer promotion of a queued person', () => {
+  const orders = {
+    'claim, then the person locks': (client, peer) => {
+      const claim = client.handleAsyncPromotion(peer, 'k3', PERSON)
+      return [client.lockBoard('lab-a-k3', PERSON, 'p', 'none'), claim]
+    },
+    'the person locks, then the event arrives': (client, peer) => {
+      const lock = client.lockBoard('lab-a-k3', PERSON, 'p', 'none')
+      return [lock, client.handleAsyncPromotion(peer, 'k3', PERSON)]
+    },
+    'claim, then the person steals': (client, peer) => {
+      const claim = client.handleAsyncPromotion(peer, 'k3', PERSON)
+      return [client.stealBoard('lab-a-k3', PERSON, '急用'), claim]
+    },
+  }
+  for (const [label, start] of Object.entries(orders)) {
+    it(`keeps the token a caller got valid: ${label}`, async () => {
+      await withScheduledHost(async ({ client, host, peer }) => {
+        await queueBehindOther(client, host)
+        host.promote()
+        const [call, claim] = start(client, peer)
+        await host.drive(Promise.all([call, claim]))
+        const { token } = await call
+        assert.equal(token, host.lease.token)
+        assert.equal(client.resolveLeaseToken(peer, 'k3', PERSON, null), token)
+        await client.resetBoard('lab-a-k3', PERSON, token)
+      })
+    })
+  }
+
+  it('leaves a promoted wait call its token and claims nothing', async () => {
+    await withScheduledHost(async ({ client, host, peer }) => {
+      host.grant('user:other')
+      const wait = client.lockBoard('lab-a-k3', PERSON, 'p', 'wait')
+      host.flush()
+      const before = host.processed.length
+      host.promote()
+      const claim = client.handleAsyncPromotion(peer, 'k3', PERSON)
+      await host.drive(Promise.all([wait, claim]))
+      const { token } = await wait
+      assert.equal(host.processed.length, before)
+      assert.equal(token, host.lease.token)
+      assert.equal(client.resolveLeaseToken(peer, 'k3', PERSON, null), token)
+      await client.resetBoard('lab-a-k3', PERSON, token)
+    })
+  })
+
+  for (const stale of [false, true]) {
+    it(`claims a promoted lease once${stale ? ' over a stale token of an earlier lease' : ''}`, async () => {
+      await withScheduledHost(async ({ client, host, peer }) => {
+        if (stale) {
+          await host.drive(client.lockBoard('lab-a-k3', PERSON, 'p', 'none'))
+          assert.ok(client.resolveLeaseToken(peer, 'k3', PERSON, null))
+        }
+        await queueBehindOther(client, host)
+        host.promote()
+        const before = host.processed.length
+        await host.drive(client.handleAsyncPromotion(peer, 'k3', PERSON))
+        const claims = host.processed.slice(before)
+        assert.deepEqual(claims.map(req => req.body.purpose), [CLAIM_PURPOSE])
+        assert.equal(client.resolveLeaseToken(peer, 'k3', PERSON, null), host.lease.token)
+        await client.resetBoard('lab-a-k3', PERSON, null)
+      })
+    })
+  }
 })
