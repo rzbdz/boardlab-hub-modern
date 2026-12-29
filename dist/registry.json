@@ -93,11 +93,11 @@
       ],
       "versions": [
         {
-          "version": "0.1.2",
+          "version": "0.2.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.1.2.tgz",
-          "sha256": "135bc70bea0fb8080aab7d52fc59e30969873d6b4f771ab64ac8fd48cd64468e",
-          "publishedAt": "2026-12-09T13:07:20.695Z"
+          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.2.0.tgz",
+          "sha256": "dfb7cdf81f8497bba3ca77df612a4850abc74cf954f4edc5aefc111ef5ba6782",
+          "publishedAt": "2026-12-29T03:41:47.990Z"
         }
       ]
     },
