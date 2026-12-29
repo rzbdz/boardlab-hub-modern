@@ -31,4 +31,4 @@ node scripts/build-registry.mjs --out dist
 This packages every module into `dist/packages/<id>-<version>.tgz`, computes SHA-256 checksums, and emits `dist/registry.json`.
 
 - Official GitLab hub repository: `git@gitlab.dc.com:troy/boardlab-hub.git`
-- `.gitlab-ci.yml` automatically builds packages and uploads both `.tgz` archives and `registry.json` to the GitLab Generic Package Registry on `main` and tags.
+- BoardLab installs modules from the committed `dist/`, so rebuild and commit it whenever a module changes. GitHub Actions (`.github/workflows/ci.yml`) builds the registry from the module sources on every pull request and push to `main`, and fails if the committed `dist/registry.json` lists other module versions or `dist/packages/` does not match its checksums. It also runs each module's `test.mjs`; run them locally with `node --test $(git ls-files '*/test.mjs')`.
