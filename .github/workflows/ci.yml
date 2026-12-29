@@ -38,9 +38,9 @@ jobs:
         run: node scripts/build-registry.mjs --out "$RUNNER_TEMP/registry"
       # BoardLab installs from the committed dist/, so it must list the
       # module versions in the sources and carry the packages it names.
-      - name: Check dist/ lists the module versions in the sources
+      - name: Check dist/ lists the module versions and download URLs in the sources
         run: |
-          list() { jq -r '.modules[] | .id + "@" + .versions[0].version' "$1" | sort; }
+          list() { jq -r '.modules[] | .id + "@" + .versions[0].version + " " + .versions[0].downloadUrl' "$1" | sort; }
           diff -u <(list dist/registry.json) <(list "$RUNNER_TEMP/registry/registry.json")
       - name: Check dist/packages matches the checksums in dist/registry.json
         run: |

@@ -16,7 +16,7 @@
         {
           "version": "0.1.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/console-serial-mux-0.1.0.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/console-serial-mux-0.1.0.tgz",
           "sha256": "57809acf949e4c2fb0724cd70f14c1b4e5ea4bc58d6db63d28ac394f522e32d5",
           "publishedAt": "2026-12-09T13:07:20.695Z"
         }
@@ -35,7 +35,7 @@
         {
           "version": "0.1.1",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-custom-slots-0.1.1.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/control-custom-slots-0.1.1.tgz",
           "sha256": "0cba48e8cd35f6474720f79f0f911f2bbecb9f55fb793b353eda966947d6acad",
           "publishedAt": "2026-12-09T13:07:20.695Z"
         }
@@ -54,7 +54,7 @@
         {
           "version": "0.1.1",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/control-home-assistant-0.1.1.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/control-home-assistant-0.1.1.tgz",
           "sha256": "b9e0db5fc819660e8de33b1330a362835ec76ec08f9046bc82498cabf82cba9c",
           "publishedAt": "2026-12-09T13:07:20.695Z"
         }
@@ -73,7 +73,7 @@
         {
           "version": "0.1.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/firmware-default-0.1.0.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/firmware-default-0.1.0.tgz",
           "sha256": "5b62d20f61f59b0d1592c7ab0255650e1ebe3ae1d5a67e27cfa8284aa2323e14",
           "publishedAt": "2026-12-09T13:07:20.695Z"
         }
@@ -95,7 +95,7 @@
         {
           "version": "0.2.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/remote-peer-0.2.0.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/remote-peer-0.2.0.tgz",
           "sha256": "dfb7cdf81f8497bba3ca77df612a4850abc74cf954f4edc5aefc111ef5ba6782",
           "publishedAt": "2026-12-29T03:41:47.990Z"
         }
@@ -114,7 +114,7 @@
         {
           "version": "0.1.0",
           "minBoardlabVersion": "0.1.0",
-          "downloadUrl": "https://gitlab.dc.com:8443/troy/boardlab-hub/-/raw/main/dist/packages/tools-scan-0.1.0.tgz",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/tools-scan-0.1.0.tgz",
           "sha256": "c0da04ac74f3b107967eb166ba39e7ba8b6a169d1666617641dcee33709aa07c",
           "publishedAt": "2026-12-09T13:07:20.695Z"
         }
