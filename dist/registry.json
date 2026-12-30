@@ -80,6 +80,25 @@
       ]
     },
     {
+      "id": "human-requests",
+      "name": "人工请求",
+      "category": "tools",
+      "description": "让智能体通过 MCP 工具向人发起需要动手操作的请求（例如按一下复位键或插拔线缆），等待人在 BoardLab 中回答、取消或超时，并在模块重启后重新读取未结束的请求。",
+      "author": "BoardLab Official",
+      "contracts": [
+        "module.request-answer@1"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "minBoardlabVersion": "0.1.0",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/human-requests-0.1.0.tgz",
+          "sha256": "4620fb8e27d0af3b71cc095d12d291023fa3b7914f1926d1bced4946f16cdd29",
+          "publishedAt": "2026-12-30T15:35:00.000Z"
+        }
+      ]
+    },
+    {
       "id": "remote-peer",
       "name": "远程互联",
       "category": "remote",
