@@ -32,19 +32,28 @@ test('manifest declares a version 2 frontend with its entry and styles inside ui
   for (const style of manifest.ui.frontend.styles) assert.ok(statSync(join(root, 'ui', style)).size > 0)
 })
 
-test('the bundle only overrides Shell, BoardCard, BoardsPage and BoardSheet and stays small', () => {
+const OVERRIDES = [
+  'Shell', 'BoardCard', 'BoardsPage', 'BoardSheet',
+  'HistoryHeader', 'HistoryPage', 'HistoryDay', 'HistoryEntryRow',
+  'ModulesHeader', 'ModulesTabs', 'ModulesPage', 'ModuleCard',
+  'ScanHeader', 'ScanPage',
+  'SettingsHeader', 'SettingsPage', 'FrontendSection', 'FrontendRow',
+]
+
+test('the bundle overrides only the frame and workbench pages this module styles, and stays small', () => {
   const code = bundle()
-  assert.deepEqual([...code.matchAll(/components:\{([^}]*)\}/g)].map(match => match[1]).flatMap(body => body.split(',').map(part => part.split(':')[0])), ['Shell', 'BoardCard', 'BoardsPage', 'BoardSheet'])
+  assert.deepEqual([...code.matchAll(/components:\{([^}]*)\}/g)].map(match => match[1]).flatMap(body => body.split(',').map(part => part.split(':')[0])), OVERRIDES)
   // React and boardlab/ui come from the page; a bundle that carries them is a copy of the page.
   const imports = [...new Set([...code.matchAll(/from"([^"]+)"/g)].map(match => match[1]))].sort()
   for (const specifier of imports) assert.ok(['boardlab/ui', 'react', 'react/jsx-runtime'].includes(specifier), `unexpected import ${specifier}`)
-  assert.ok(code.length < 30_000, `bundle is ${code.length} bytes`)
+  assert.ok(code.length < 45_000, `bundle is ${code.length} bytes`)
 })
 
 test('no SimpleUI source is copied into the module', () => {
   const files = filesUnder('src')
   assert.deepEqual(files.filter(file => file.endsWith('.ts') || file.endsWith('.tsx')), [
-    'src/artwork.ts', 'src/board-sheet.tsx', 'src/boards.tsx', 'src/frontend.tsx', 'src/model.ts', 'src/shell.tsx',
+    'src/artwork.ts', 'src/board-sheet.tsx', 'src/boards.tsx', 'src/frontend.tsx', 'src/history.tsx', 'src/model.ts',
+    'src/modules.tsx', 'src/scan.tsx', 'src/settings.tsx', 'src/shell.tsx',
   ])
   for (const file of files.filter(file => file.endsWith('.tsx'))) {
     const text = source(file)
@@ -67,6 +76,16 @@ test('the overrides use the version 2 hooks and parts', () => {
   assert.match(source('src/shell.tsx'), /TopBarUserMenu/)
   // Shell frames the page before boardd's state exists, so it must not call useShell.
   assert.doesNotMatch(source('src/shell.tsx'), /useShell\(/)
+  assert.match(source('src/history.tsx'), /useHistoryPage\(\)/)
+  assert.match(source('src/modules.tsx'), /useModulesPage\(\)/)
+  assert.match(source('src/scan.tsx'), /useScanPage\(\)/)
+  assert.match(source('src/settings.tsx'), /useFrontends\(\)/)
+  assert.match(source('src/settings.tsx'), /useBoardlabUpdate\(\)/)
+  assert.match(source('src/settings.tsx'), /useModuleSync\(\)/)
+  // The pages never read the state object themselves; they go through BoardLab's hooks.
+  for (const file of ['src/history.tsx', 'src/modules.tsx', 'src/scan.tsx', 'src/settings.tsx']) {
+    assert.doesNotMatch(source(file), /state\.(boards|history|modules)/, `${file} must use the page hook`)
+  }
 })
 
 test('a console or the log takes the full width of the sheet, without the side column', () => {
