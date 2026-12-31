@@ -35,7 +35,7 @@
 
   `boards requests list`（或直接 `boards requests`）列出等待回答的请求；`boards requests answer <id> [回答] [--choice <序号|选项>]` 回答请求，`--choice` 接受选项序号或选项文本，省略回答时单选项请求会自动采用该选项；`boards requests cancel <id>` 取消请求。`<id>` 可以只写能唯一匹配的前缀。
 
-- 网页：有等待回答的请求时，BoardLab 页面顶部会显示请求横幅，列出模块 ID、提示语、到期时间和可选回答；人可以直接点击选项、输入文本回答，或点击「取消请求」。
+- 网页：有等待回答的请求时，BoardLab 页面顶部会显示请求横幅，列出模块名称（鼠标悬停显示模块 ID）、提示语、到期时间和可选回答；人可以直接点击选项、输入文本回答，或点击「取消请求」。
 
 回答和取消会写入 BoardLab 的历史记录（`module-request-answer` / `module-request-cancel`），记录回答人和请求所属模块。
 
