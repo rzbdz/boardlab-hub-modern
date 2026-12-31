@@ -2,8 +2,8 @@
   "id": "human-requests",
   "name": "人工请求",
   "category": "tools",
-  "version": "0.1.0",
-  "description": "让智能体通过 MCP 工具向人发起需要动手操作的请求（例如按一下复位键或插拔线缆），等待人在 BoardLab 中回答、取消或超时，并在模块重启后重新读取未结束的请求。",
+  "version": "0.2.0",
+  "description": "让智能体通过 MCP 工具向人发起需要动手操作的请求（例如按一下复位键或插拔线缆），等待人在 BoardLab 中回答、取消或超时；页面显示是哪个智能体在问，智能体可以找回和撤回自己的请求，模块重启后会重新读取未结束的请求。",
   "entry": "node src/index.mjs",
   "contracts": [
     "module.request-answer@1"
@@ -12,7 +12,7 @@
     "tools": [
       {
         "name": "human_request_action",
-        "description": "请人完成一个物理操作并等待回答。传入 prompt 和可选的 choices（人只能在其中选择一个），按需设置 timeoutMs（默认 300000 毫秒）与 waitMs（最多 25000 毫秒）。在 waitMs 内收到回答、取消或过期时直接返回结果；如果仍然待处理，返回请求 id，可用 human_request_status 继续查询。",
+        "description": "请人完成一个物理操作并等待回答。传入 prompt 和可选的 choices（人只能在其中选择一个），按需设置 timeoutMs（默认 300000 毫秒）与 waitMs（最多 25000 毫秒）。BoardLab 页面会显示是你在提问。在 waitMs 内收到回答、取消或过期时直接返回结果；如果仍然待处理，返回请求 id，可用 human_request_status 继续查询，不再需要时用 human_request_cancel 撤回。调用中断时请求仍然保留。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -43,24 +43,41 @@
           "required": [
             "prompt"
           ]
-        }
+        },
+        "destructiveHint": false
       },
       {
         "name": "human_request_status",
-        "description": "读取一个人工请求的最新状态（pending / answered / cancelled / expired）和回答。",
+        "description": "读取一个人工请求的最新状态（pending / answered / cancelled / expired）和回答。省略 id 时列出你自己发起、尚未结束的请求，例如调用中断或模块重启后找回请求 id。",
         "inputSchema": {
           "type": "object",
           "properties": {
             "id": {
               "type": "string",
-              "description": "human_request_action 返回的请求 id"
+              "description": "human_request_action 返回的请求 id；省略时列出你自己未结束的请求"
+            }
+          }
+        },
+        "readOnlyHint": true
+      },
+      {
+        "name": "human_request_cancel",
+        "description": "撤回你自己用 human_request_action 发起、还没有人回答的请求，BoardLab 页面上的提问随即消失。只能撤回自己的请求；请求已经结束时返回它的最终状态。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "要撤回的请求 id"
             }
           },
           "required": [
             "id"
           ]
         },
-        "readOnlyHint": true
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       }
     ]
   },
