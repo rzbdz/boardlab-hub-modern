@@ -27,10 +27,3 @@ export function boardArtwork(product: string | null | undefined, soc?: string | 
   if (model.includes('evb') && !model.includes('k1') && (!family || family.startsWith('k3'))) return pick('evb')
   return pick('generic')
 }
-
-/** Stable colour variation for a card identity mark, independent of lease state. */
-export function boardPalette(name: string): `palette-${1 | 2 | 3 | 4 | 5 | 6}` {
-  let hash = 0
-  for (const character of name) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
-  return `palette-${(hash % 6) + 1}` as `palette-${1 | 2 | 3 | 4 | 5 | 6}`
-}

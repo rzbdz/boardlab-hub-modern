@@ -1,5 +1,5 @@
 /** Modern shell: the sections in a bar along the top with a notice drawer, instead of a sidebar. */
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   IconButton,
   IconX,
@@ -8,12 +8,14 @@ import {
   TopBarThemeSwitch,
   TopBarUserMenu,
   useEscape,
+  useReturnFocus,
   type NavItem,
   type ShellProps,
   type TopBarStatusProps,
   type TopBarThemeSwitchProps,
   type TopBarUserMenuProps,
 } from 'boardlab/ui'
+import { noticesOf, type Notice } from './model.ts'
 
 function IconBell({ size = 16 }: { size?: number }) {
   return (
@@ -32,34 +34,6 @@ function IconHand({ size = 16 }: { size?: number }) {
   )
 }
 
-interface Notice {
-  id: string
-  title: string
-  body: string
-  section?: string
-  tone: 'warning' | 'attention' | 'info'
-}
-
-/** Notices Modern can know from the shell's props: an interrupted connection and a section that wants attention. */
-function noticesOf(props: ShellProps): Notice[] {
-  const items: Notice[] = []
-  if (!props.connected && props.loaded) {
-    items.push({ id: 'connection', title: '连接已中断', body: '正在重试 boardd 连接。', tone: 'warning' })
-  }
-  for (const item of props.nav) {
-    if (item.id === 'scan' && item.badge) {
-      items.push({
-        id: 'proposals',
-        title: '有待处理的发现结果',
-        body: `有 ${item.badge} 项设备变更等待确认。`,
-        section: 'scan',
-        tone: 'attention',
-      })
-    }
-  }
-  return items
-}
-
 function NavLink({ item, onNavigate }: { item: NavItem, onNavigate: (id: NavItem['id']) => void }) {
   return (
     <button
@@ -76,10 +50,12 @@ function NavLink({ item, onNavigate }: { item: NavItem, onNavigate: (id: NavItem
 }
 
 function NoticeDrawer({ notices, onClose, onRead }: { notices: Notice[], onClose: () => void, onRead: (notice: Notice) => void }) {
+  const panelRef = useRef<HTMLElement>(null)
   useEscape(onClose)
+  useReturnFocus(panelRef)
   return (
     <div className="modern-notice-layer" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <aside className="modern-notice-drawer" role="dialog" aria-label="通知" aria-modal="true">
+      <aside ref={panelRef} tabIndex={-1} className="modern-notice-drawer" role="dialog" aria-label="通知" aria-modal="true">
         <header className="modern-notice-head">
           <div><h2>通知</h2><p>需要你关注的工作台事件</p></div>
           <IconButton label="关闭" onClick={onClose}><IconX size={17} /></IconButton>
@@ -111,11 +87,6 @@ export function Shell(props: ShellProps) {
     onOpenIdentity: props.onOpenIdentity,
   }
 
-  useEffect(() => {
-    if (!noticeOpen) return
-    if (!notices.length) setNoticeOpen(false)
-  }, [noticeOpen, notices.length])
-
   return (
     <div className="modern-shell">
       <header className="modern-topbar">
@@ -129,7 +100,6 @@ export function Shell(props: ShellProps) {
         </nav>
 
         <div className="modern-topbar-utils">
-          {!connected && loaded ? <span className="modern-conn" role="status">与 boardd 断开，重试中…</span> : null}
           <button
             type="button"
             className="modern-bell"
@@ -162,7 +132,7 @@ export function Shell(props: ShellProps) {
           onClose={() => setNoticeOpen(false)}
           onRead={notice => {
             setNoticeOpen(false)
-            if (notice.section) onNavigate(notice.section as NavItem['id'])
+            if (notice.section) onNavigate(notice.section)
           }}
         />
       ) : null}

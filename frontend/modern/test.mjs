@@ -3,7 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { boardArtwork, boardPalette } from './src/artwork.ts'
+import { boardArtwork } from './src/artwork.ts'
+import { filterCounts, hostOf, isSearchShortcut, matchesQuery, noticesOf } from './src/model.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const source = path => readFileSync(join(root, path), 'utf8')
@@ -43,7 +44,7 @@ test('the bundle only overrides Shell, BoardCard, BoardsPage and BoardSheet and 
 test('no SimpleUI source is copied into the module', () => {
   const files = filesUnder('src')
   assert.deepEqual(files.filter(file => file.endsWith('.ts') || file.endsWith('.tsx')), [
-    'src/artwork.ts', 'src/board-sheet.tsx', 'src/boards.tsx', 'src/frontend.tsx', 'src/shell.tsx',
+    'src/artwork.ts', 'src/board-sheet.tsx', 'src/boards.tsx', 'src/frontend.tsx', 'src/model.ts', 'src/shell.tsx',
   ])
   for (const file of files.filter(file => file.endsWith('.tsx'))) {
     const text = source(file)
@@ -55,6 +56,9 @@ test('no SimpleUI source is copied into the module', () => {
 test('the overrides use the version 2 hooks and parts', () => {
   assert.match(source('src/boards.tsx'), /useBoardsPage\(\)/)
   assert.match(source('src/boards.tsx'), /matchesBoardFilter\(/)
+  // The filter buttons count the boards of the tab on screen.
+  assert.match(source('src/boards.tsx'), /filterCounts\(cards, matchesBoardFilter\)/)
+  assert.doesNotMatch(source('src/boards.tsx'), /state\.boards/)
   assert.match(source('src/board-sheet.tsx'), /useBoardSheet\(\{/)
   assert.match(source('src/board-sheet.tsx'), /BoardConsolePane/)
   assert.match(source('src/board-sheet.tsx'), /BoardSheetFrame/)
@@ -91,8 +95,50 @@ test('board artwork picks a picture for known boards and a generic one otherwise
   assert.match(boardArtwork('bpi-f3', 'k1'), /\/board-compact\.svg$/)
   assert.ok(asset(boardArtwork(null)))
   assert.ok(asset(boardArtwork('unknown-board')))
-  assert.match(boardPalette('k3'), /^palette-[1-6]$/)
-  assert.equal(boardPalette('k3'), boardPalette('k3'))
+})
+
+// BoardLab's matchesBoardFilter, as boardsView.ts defines it; the page passes the real one in.
+const matchesBoardFilter = (meta, filter) => filter === 'all' || (filter === 'attention' ? meta.tone === 'problem' : meta.tone === filter)
+const board = (name, extra = {}) => ({ name, product: 'k3_evb', notes: null, lease: null, remote: null, ...extra })
+
+test('the filter counts count the cards on screen, not every board', () => {
+  const local = [{ meta: { tone: 'free' } }, { meta: { tone: 'mine' } }, { meta: { tone: 'problem' } }, { meta: { tone: 'busy' } }]
+  assert.deepEqual(filterCounts(local, matchesBoardFilter), { all: 4, free: 1, mine: 1, attention: 1 })
+  assert.deepEqual(filterCounts([{ meta: { tone: 'free' } }], matchesBoardFilter), { all: 1, free: 1, mine: 0, attention: 0 })
+  assert.deepEqual(filterCounts([], matchesBoardFilter), { all: 0, free: 0, mine: 0, attention: 0 })
+})
+
+test('the search matches name, product, holder, purpose and peer, ignoring case and spaces around', () => {
+  const leased = board('k3-pico-itx-slot2', { lease: { holder: 'agent:troy:claude/abac95e5', purpose: '调试主线内核' } })
+  const remote = board('ext-s1', { remote: { peerLabel: 'Fake Lab', remoteBoard: 'pico-1' } })
+  assert.ok(matchesQuery(leased, ''))
+  assert.ok(matchesQuery(leased, '  PICO '))
+  assert.ok(matchesQuery(leased, 'claude'))
+  assert.ok(matchesQuery(leased, '主线'))
+  assert.ok(matchesQuery(remote, 'fake lab'))
+  assert.ok(!matchesQuery(leased, 'fake lab'))
+  assert.equal(hostOf(remote), 'Fake Lab')
+  assert.equal(hostOf(leased), '本机工作台')
+})
+
+test('`/` focuses the search only outside fields and dialogs and without modifiers', () => {
+  const key = (target, extra = {}) => ({ key: '/', ctrlKey: false, metaKey: false, altKey: false, target, ...extra })
+  assert.ok(isSearchShortcut(key({ tagName: 'BODY' }), false))
+  assert.ok(isSearchShortcut(key({ tagName: 'DIV' }), false))
+  assert.ok(!isSearchShortcut(key({ tagName: 'BODY' }), true))
+  assert.ok(!isSearchShortcut(key({ tagName: 'INPUT' }), false))
+  assert.ok(!isSearchShortcut(key({ tagName: 'TEXTAREA' }), false))
+  assert.ok(!isSearchShortcut(key({ tagName: 'DIV', isContentEditable: true }), false))
+  assert.ok(!isSearchShortcut(key({ tagName: 'BODY' }, { ctrlKey: true }), false))
+  assert.ok(!isSearchShortcut(key({ tagName: 'BODY' }, { key: '?' }), false))
+})
+
+test('the notices come only from what the shell knows', () => {
+  const nav = badge => [{ id: 'boards', badge: null }, { id: 'scan', badge }]
+  assert.deepEqual(noticesOf({ connected: true, loaded: true, nav: nav(null) }), [])
+  assert.deepEqual(noticesOf({ connected: false, loaded: false, nav: nav(null) }), [], 'no notice before the first load')
+  assert.deepEqual(noticesOf({ connected: false, loaded: true, nav: nav(2) }).map(n => [n.id, n.section]), [['connection', undefined], ['proposals', 'scan']])
+  assert.match(noticesOf({ connected: true, loaded: true, nav: nav(2) })[0].body, /有 2 项/)
 })
 
 test('the committed ui/ output matches the module assets', () => {

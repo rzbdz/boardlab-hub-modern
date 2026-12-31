@@ -14,7 +14,6 @@ import { boardArtwork } from './artwork.ts'
 
 export function BoardSheet({ board, tab, onTabChange, onClose, onPrompt }: BoardSheetProps) {
   const sheet = useBoardSheet({ board, tab, onTabChange, onPrompt })
-  const title = sheet.tab === 'overview' ? '板子工作区' : undefined
   return (
     <BoardSheetFrame
       board={board}
@@ -33,8 +32,8 @@ export function BoardSheet({ board, tab, onTabChange, onClose, onPrompt }: Board
               <div className="modern-welcome-art" aria-hidden="true">
                 <img src={boardArtwork(board.product, board.soc)} alt="" />
               </div>
-              <h3>{title}</h3>
-              <p>从上方切换到串口或日志，查看这块板子的实时工作状态。</p>
+              <h3>板子工作区</h3>
+              <p>在上方的标签之间切换，查看这块板子的更多信息。</p>
             </div>
           )}
           {sheet.console && <BoardConsolePane board={board} console={sheet.console} canSend={sheet.canSend} />}
