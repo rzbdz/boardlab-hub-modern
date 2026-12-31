@@ -69,6 +69,18 @@ test('the overrides use the version 2 hooks and parts', () => {
   assert.doesNotMatch(source('src/shell.tsx'), /useShell\(/)
 })
 
+test('a console or the log takes the full width of the sheet, without the side column', () => {
+  const sheet = source('src/board-sheet.tsx')
+  // Rendered only off the console tabs and 日志; hiding it with CSS would still lay it out.
+  assert.match(sheet, /\{!sheet\.consoleMode && \(\s*<aside className="modern-sheet-side"/)
+  assert.match(sheet, /sheet\.consoleMode \? 'modern-sheet modern-sheet-full' : 'modern-sheet'/)
+  const styles = css()
+  assert.match(styles, /\.modern-sheet-full \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}/)
+  // On narrow screens .modern-sheet has height: auto for the stacked column; the console must still fill the sheet.
+  const narrow = styles.slice(styles.indexOf('@media (max-width: 820px)'))
+  assert.match(narrow, /\.modern-sheet\.modern-sheet-full \{\s*height: 100%;\s*\}/)
+})
+
 test('the style sheet sets BoardLab tokens and styles only its own modern- classes', () => {
   const sheet = css()
   assert.match(sheet, /:root,\s*\[data-theme="light"\]/)

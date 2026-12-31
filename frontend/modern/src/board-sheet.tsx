@@ -1,4 +1,4 @@
-/** Modern board sheet: the board's facts, queue and lock buttons in a side column beside the console. */
+/** Modern board sheet: the board's facts, queue and lock buttons in a side column on 概览 and 连接; a console or the log takes the full width. */
 import {
   BoardConnections,
   BoardConsolePane,
@@ -25,7 +25,7 @@ export function BoardSheet({ board, tab, onTabChange, onClose, onPrompt }: Board
       consoleMode={sheet.consoleMode}
       onClose={onClose}
     >
-      <div className="modern-sheet">
+      <div className={sheet.consoleMode ? 'modern-sheet modern-sheet-full' : 'modern-sheet'}>
         <section className="modern-sheet-main" aria-label="板子工作区">
           {sheet.tab === 'overview' && (
             <div className="modern-welcome">
@@ -41,20 +41,22 @@ export function BoardSheet({ board, tab, onTabChange, onClose, onPrompt }: Board
           {sheet.tab === 'logs' && <BoardLogs key={board.name} board={board} />}
         </section>
 
-        <aside className="modern-sheet-side" aria-label="板子信息">
-          <div className="modern-sheet-hero">
-            <div className={`modern-sheet-art ${sheet.meta.tone}`} aria-hidden="true">
-              <img src={boardArtwork(board.product, board.soc)} alt="" />
+        {!sheet.consoleMode && (
+          <aside className="modern-sheet-side" aria-label="板子信息">
+            <div className="modern-sheet-hero">
+              <div className={`modern-sheet-art ${sheet.meta.tone}`} aria-hidden="true">
+                <img src={boardArtwork(board.product, board.soc)} alt="" />
+              </div>
+              <div>
+                <p className="modern-sheet-eyebrow">{board.product ?? '开发板'} · {board.soc ?? 'SOC 未知'}</p>
+                <p className="modern-sheet-location">{sheet.subtitle}</p>
+              </div>
             </div>
-            <div>
-              <p className="modern-sheet-eyebrow">{board.product ?? '开发板'} · {board.soc ?? 'SOC 未知'}</p>
-              <p className="modern-sheet-location">{sheet.subtitle}</p>
-            </div>
-          </div>
-          <BoardStatusList board={board} items={sheet.status} />
-          <BoardQueue board={board} entries={sheet.queue} />
-          <BoardLockActions board={board} actions={sheet.actions} />
-        </aside>
+            <BoardStatusList board={board} items={sheet.status} />
+            <BoardQueue board={board} entries={sheet.queue} />
+            <BoardLockActions board={board} actions={sheet.actions} />
+          </aside>
+        )}
       </div>
     </BoardSheetFrame>
   )
