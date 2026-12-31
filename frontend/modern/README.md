@@ -5,7 +5,7 @@ An optional BoardLab workbench frontend built on BoardLab's version 2 frontend i
 - `Shell`: navigation along the top, a notice drawer and the top bar controls, without the sidebar.
 - `BoardCard`: a card with board artwork, host and state.
 - `BoardsPage`: filters, search and three layouts (cards, hosts, list) laid out from `useBoardsPage()` and `matchesBoardFilter()`.
-- `BoardSheet`: the board details with a side column, laid out from `useBoardSheet()` and `BoardConsolePane`.
+- `BoardSheet`: the board details with a side column on 概览 and 连接, laid out from `useBoardSheet()` and `BoardConsolePane`; a console or the log takes the full width of the sheet.
 
 The history, scan, modules and settings pages, dialogs, menus and consoles stay BoardLab's own. The style sheet sets BoardLab's tokens and styles this module's own classes.
 

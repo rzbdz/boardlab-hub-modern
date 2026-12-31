@@ -687,7 +687,7 @@
   justify-content: flex-end;
 }
 
-/* ---------- Board sheet with a side column ---------- */
+/* ---------- Board sheet with a side column, without it on a console or the log ---------- */
 
 .modern-sheet {
   display: grid;
@@ -695,6 +695,10 @@
   gap: var(--space-4);
   height: 100%;
   min-height: 0;
+}
+
+.modern-sheet-full {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .modern-sheet-main {
@@ -856,6 +860,11 @@
   .modern-sheet {
     grid-template-columns: 1fr;
     height: auto;
+  }
+
+  /* Without the column above it, a console or the log fills the sheet as on wide screens. */
+  .modern-sheet.modern-sheet-full {
+    height: 100%;
   }
 
   .modern-sheet-side {

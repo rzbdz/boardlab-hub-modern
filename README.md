@@ -17,7 +17,7 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
 - `remote/`: Peer-to-peer remote board sharing and federation
   - `remote/peer/`: Peer-to-peer remote sharing module (`lab.remote@1`, v0.2.1; see `remote/peer/README.md`)
 - `frontend/`: Optional looks for the BoardLab workbench, built on BoardLab's version 2 frontend interface
-  - `frontend/modern/`: Modern look with top navigation, board cards with artwork, filters, search, three layouts and a board sheet with a side column (`ui.frontend` version 2, v0.1.0; see `frontend/modern/README.md`)
+  - `frontend/modern/`: Modern look with top navigation, board cards with artwork, filters, search, three layouts and a board sheet with a side column (`ui.frontend` version 2, v0.1.1; see `frontend/modern/README.md`)
 
 ## Module Contract
 
