@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { boardArtwork, boardPalette } from './src/artwork.ts'
+
+const root = fileURLToPath(new URL('.', import.meta.url))
+const source = path => readFileSync(join(root, path), 'utf8')
+const manifest = JSON.parse(source('manifest.json'))
+const bundle = () => source('ui/frontend.js')
+const css = () => source('ui/frontend.css')
+
+function filesUnder(dir) {
+  const out = []
+  for (const entry of readdirSync(join(root, dir))) {
+    const rel = `${dir}/${entry}`
+    if (statSync(join(root, rel)).isDirectory()) out.push(...filesUnder(rel))
+    else out.push(rel)
+  }
+  return out
+}
+
+test('manifest declares a version 2 frontend with its entry and styles inside ui/', () => {
+  assert.equal(manifest.id, 'modern-workbench')
+  assert.equal(manifest.category, 'frontend')
+  assert.equal(manifest.ui.frontend.version, 2)
+  assert.equal(manifest.ui.frontend.entry, 'frontend.js')
+  assert.deepEqual(manifest.ui.frontend.styles, ['frontend.css'])
+  assert.ok(statSync(join(root, 'ui', manifest.ui.frontend.entry)).size > 0)
+  for (const style of manifest.ui.frontend.styles) assert.ok(statSync(join(root, 'ui', style)).size > 0)
+})
+
+test('the bundle only overrides Shell, BoardCard, BoardsPage and BoardSheet and stays small', () => {
+  const code = bundle()
+  assert.deepEqual([...code.matchAll(/components:\{([^}]*)\}/g)].map(match => match[1]).flatMap(body => body.split(',').map(part => part.split(':')[0])), ['Shell', 'BoardCard', 'BoardsPage', 'BoardSheet'])
+  // React and boardlab/ui come from the page; a bundle that carries them is a copy of the page.
+  const imports = [...new Set([...code.matchAll(/from"([^"]+)"/g)].map(match => match[1]))].sort()
+  for (const specifier of imports) assert.ok(['boardlab/ui', 'react', 'react/jsx-runtime'].includes(specifier), `unexpected import ${specifier}`)
+  assert.ok(code.length < 30_000, `bundle is ${code.length} bytes`)
+})
+
+test('no SimpleUI source is copied into the module', () => {
+  const files = filesUnder('src')
+  assert.deepEqual(files.filter(file => file.endsWith('.ts') || file.endsWith('.tsx')), [
+    'src/artwork.ts', 'src/board-sheet.tsx', 'src/boards.tsx', 'src/frontend.tsx', 'src/shell.tsx',
+  ])
+  for (const file of files.filter(file => file.endsWith('.tsx'))) {
+    const text = source(file)
+    assert.doesNotMatch(text, /from ['"]\.\.\/(components|features|app)\//, `${file} must not copy page modules`)
+  }
+  assert.doesNotMatch(bundle(), /useShell must be used inside|boardlab:request-refresh|serviceWorker/)
+})
+
+test('the overrides use the version 2 hooks and parts', () => {
+  assert.match(source('src/boards.tsx'), /useBoardsPage\(\)/)
+  assert.match(source('src/boards.tsx'), /matchesBoardFilter\(/)
+  assert.match(source('src/board-sheet.tsx'), /useBoardSheet\(\{/)
+  assert.match(source('src/board-sheet.tsx'), /BoardConsolePane/)
+  assert.match(source('src/board-sheet.tsx'), /BoardSheetFrame/)
+  assert.match(source('src/shell.tsx'), /TopBarStatus/)
+  assert.match(source('src/shell.tsx'), /TopBarThemeSwitch/)
+  assert.match(source('src/shell.tsx'), /TopBarUserMenu/)
+  // Shell frames the page before boardd's state exists, so it must not call useShell.
+  assert.doesNotMatch(source('src/shell.tsx'), /useShell\(/)
+})
+
+test('the style sheet sets BoardLab tokens and styles only its own modern- classes', () => {
+  const sheet = css()
+  assert.match(sheet, /:root,\s*\[data-theme="light"\]/)
+  assert.match(sheet, /\[data-theme="dark"\]/)
+  for (const token of ['--accent', '--board-art-start', '--board-art-problem-end', '--topbar-h']) {
+    assert.match(sheet, new RegExp(`${token}:`), `sets ${token}`)
+  }
+  assert.doesNotMatch(sheet, /@font-face/)
+  assert.doesNotMatch(sheet, /url\(/)
+  const stripped = sheet.replace(/\/\*[\s\S]*?\*\//g, '')
+  const selectors = [...stripped.matchAll(/([^{}]+)\{/g)].map(match => match[1].trim())
+    .filter(selector => !selector.startsWith('@') && !/^\d+%$/.test(selector) && !/^from|^to$/.test(selector))
+    .flatMap(selector => selector.split(',').map(part => part.trim()))
+  for (const selector of selectors) {
+    assert.ok(/^(?::root|\[data-theme="(?:light|dark)"\])$/.test(selector) || selector.includes('.modern-'), `unexpected selector ${selector}`)
+  }
+})
+
+test('board artwork picks a picture for known boards and a generic one otherwise', () => {
+  const asset = path => path.endsWith('/board-generic.svg')
+  assert.match(boardArtwork('k3_com260', 'k3'), /\/board-carrier\.svg$/)
+  assert.match(boardArtwork('k3_evb', 'k3'), /\/board-evb\.svg$/)
+  assert.match(boardArtwork('musecard', 'k1'), /\/board-compute\.svg$/)
+  assert.match(boardArtwork('bpi-f3', 'k1'), /\/board-compact\.svg$/)
+  assert.ok(asset(boardArtwork(null)))
+  assert.ok(asset(boardArtwork('unknown-board')))
+  assert.match(boardPalette('k3'), /^palette-[1-6]$/)
+  assert.equal(boardPalette('k3'), boardPalette('k3'))
+})
+
+test('the committed ui/ output matches the module assets', () => {
+  const files = filesUnder('ui')
+  assert.deepEqual(files.filter(file => file.endsWith('.svg')).map(file => file.split('/').pop()).sort(), [
+    'board-carrier.svg', 'board-compact.svg', 'board-compute.svg', 'board-evb.svg', 'board-generic.svg',
+  ])
+  for (const svg of files.filter(file => file.endsWith('.svg'))) assert.match(source(svg), /^<svg /)
+  const readme = source('README.md')
+  assert.match(readme, /version 2/)
+  assert.match(readme, /GNU General Public License v3\.0/)
+  assert.doesNotMatch(readme, /PR #36/)
+  assert.match(source('LICENSE'), /GNU GENERAL PUBLIC LICENSE/)
+  assert.equal(JSON.parse(source('package.json')).license, 'GPL-3.0-only')
+})

@@ -1,0 +1,23 @@
+{
+  "name": "boardlab-modern-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "boardlab": "github:troy-mitchell/boardlab#192e1e4fe26ce64f4f11fd945d608342ffa79c74",
+    "esbuild": "0.27.7",
+    "typescript": "6.0.3"
+  }
+}

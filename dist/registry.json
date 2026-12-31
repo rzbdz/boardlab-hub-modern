@@ -80,6 +80,23 @@
       ]
     },
     {
+      "id": "modern-workbench",
+      "name": "Modern 工作台",
+      "category": "frontend",
+      "description": "可选的 Modern 工作台前端：顶部导航、带板卡图的开发板卡片、筛选与三种布局，以及带侧栏的板子详情。",
+      "author": "BoardLab Official",
+      "contracts": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "minBoardlabVersion": "0.1.0",
+          "downloadUrl": "https://raw.githubusercontent.com/troy-mitchell/boardlab-hub/main/dist/packages/modern-workbench-0.1.0.tgz",
+          "sha256": "55c7fe98c267f78bceed254dbcce5cd72ede68481542dff706d83271087d8d26",
+          "publishedAt": "2026-12-30T15:15:00.000Z"
+        }
+      ]
+    },
+    {
       "id": "human-requests",
       "name": "人工请求",
       "category": "tools",
