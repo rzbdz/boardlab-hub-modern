@@ -1,8 +1,8 @@
-/** Modern history: a title, a toolbar of pill filters and a board picker, and dense rows with an actor chip. */
-import { useState } from 'react'
+/** Modern history: a title, a toolbar of pill filters, a person and board picker, and dense rows. */
 import {
   Button,
   EntryAvatar,
+  HISTORY_KIND_LABELS,
   HistoryEmpty,
   HistoryEntryDetail,
   HistoryLoadMore,
@@ -20,9 +20,7 @@ import {
 
 const KINDS: Array<{ key: '' | 'lease' | 'action' | 'scan', label: string }> = [
   { key: '', label: '全部' },
-  { key: 'lease', label: '锁' },
-  { key: 'action', label: '操作' },
-  { key: 'scan', label: '扫描' },
+  ...HISTORY_KIND_LABELS.map(([key, label]) => ({ key, label })),
 ]
 
 export function HistoryHeader(_props: HistoryHeaderProps) {
@@ -42,7 +40,6 @@ export function HistoryEntryRow({ entry, expanded, onToggle }: HistoryEntryRowPr
       <button type="button" className="modern-hist-head" aria-expanded={expanded} onClick={onToggle}>
         <time className="modern-hist-time">{entry.clock}</time>
         <span className="modern-hist-avatar"><EntryAvatar entry={entry} /></span>
-        {entry.board && <span className="modern-hist-board" title={entry.board}>{entry.board}</span>}
         <span className="modern-hist-main">
           <span className="modern-hist-title">{entry.title}</span>
           {(entry.summary || entry.errorSummary) && (
@@ -52,7 +49,6 @@ export function HistoryEntryRow({ entry, expanded, onToggle }: HistoryEntryRowPr
             </span>
           )}
         </span>
-        <span className="modern-hist-actor" title={entry.actorLabel}>{entry.actorLabel}</span>
         {entry.rightLabel && <span className="modern-hist-right">{entry.rightLabel}</span>}
         <span className="modern-hist-chevron">{expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>
       </button>
@@ -81,11 +77,7 @@ export function HistoryDay({ group, isExpanded, onToggle }: HistoryDayProps) {
 
 export function HistoryPage(_props: HistoryPageProps) {
   const page = useHistoryPage()
-  const [kind, setKind] = useState<'' | 'lease' | 'action' | 'scan'>('')
-  const setKindFilter = (next: typeof kind) => {
-    setKind(next)
-    page.setFilters({ kind: next })
-  }
+  const kind = page.filters.kind
 
   return (
     <div className="modern-history-page">
@@ -99,7 +91,7 @@ export function HistoryPage(_props: HistoryPageProps) {
               type="button"
               className={kind === item.key ? 'is-active' : ''}
               aria-pressed={kind === item.key}
-              onClick={() => setKindFilter(item.key)}
+              onClick={() => page.setFilters({ kind: item.key })}
             >
               {item.label}
             </button>
@@ -129,6 +121,18 @@ export function HistoryPage(_props: HistoryPageProps) {
           </select>
         </label>
 
+        <label className="modern-select-wrap">
+          <select
+            className="modern-select"
+            value={page.filters.actor}
+            aria-label="按人筛选"
+            onChange={event => page.setFilters({ actor: event.target.value })}
+          >
+            <option value="">全部的人</option>
+            {page.actorOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+
         <label className="modern-search modern-history-search">
           <IconSearch size={15} />
           <input
@@ -143,14 +147,14 @@ export function HistoryPage(_props: HistoryPageProps) {
       {page.activeFilters.length > 0 && (
         <div className="modern-history-active">
           <span>已筛选：{page.activeFilters.join('、')}</span>
-          <Button variant="plain" onClick={() => { setKind(''); page.resetFilters() }}>重置搜索和筛选</Button>
+          <Button variant="plain" onClick={page.resetFilters}>重置搜索和筛选</Button>
         </div>
       )}
 
       {!page.loaded ? (
         <HistoryStatus error={page.loadError} retrying={page.retrying} onRetry={page.retry} />
       ) : page.groups.length === 0 ? (
-        <HistoryEmpty filtering={page.filtering} onReset={() => { setKind(''); page.resetFilters() }} />
+        <HistoryEmpty filtering={page.filtering} onReset={page.resetFilters} />
       ) : (
         <div className="modern-hist-days">
           {page.loadError && <HistoryRecoveryNotice retrying={page.retrying} onRetry={page.retry} />}
