@@ -1,0 +1,98 @@
+{
+  "id": "human-requests",
+  "name": "人工请求",
+  "category": "tools",
+  "version": "0.1.0",
+  "description": "让智能体通过 MCP 工具向人发起需要动手操作的请求（例如按一下复位键或插拔线缆），等待人在 BoardLab 中回答、取消或超时，并在模块重启后重新读取未结束的请求。",
+  "entry": "node src/index.mjs",
+  "contracts": [
+    "module.request-answer@1"
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "human_request_action",
+        "description": "请人完成一个物理操作并等待回答。传入 prompt 和可选的 choices（人只能在其中选择一个），按需设置 timeoutMs（默认 300000 毫秒）与 waitMs（最多 25000 毫秒）。在 waitMs 内收到回答、取消或过期时直接返回结果；如果仍然待处理，返回请求 id，可用 human_request_status 继续查询。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "description": "请人做什么，例如「请按下板子上的 RESET 键，然后选择结果」"
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "可选回答列表；人只能从中选择一个。省略时接受任意文本回答。"
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 86400000,
+              "description": "请求过期时间（毫秒），默认 300000"
+            },
+            "waitMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 25000,
+              "description": "工具等待答案的最长时间（毫秒），默认 20000；0 表示创建后立即返回"
+            }
+          },
+          "required": [
+            "prompt"
+          ]
+        }
+      },
+      {
+        "name": "human_request_status",
+        "description": "读取一个人工请求的最新状态（pending / answered / cancelled / expired）和回答。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "human_request_action 返回的请求 id"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "readOnlyHint": true
+      }
+    ]
+  },
+  "ui": {
+    "title": "人工请求",
+    "description": "配置 MCP 工具 human_request_action 的默认等待时长与最长等待时长（毫秒，最长不超过 25000）。",
+    "fields": [
+      {
+        "key": "defaultWaitMs",
+        "label": "默认等待时长（毫秒）",
+        "type": "number",
+        "default": 20000,
+        "placeholder": "20000",
+        "optional": true,
+        "description": "调用 human_request_action 未指定 waitMs 时等待回答的时长；0 表示创建后立即返回请求 id。"
+      },
+      {
+        "key": "maxWaitMs",
+        "label": "最长等待时长（毫秒）",
+        "type": "number",
+        "default": 25000,
+        "placeholder": "25000",
+        "optional": true,
+        "description": "调用者可以指定的最大 waitMs，受 boardd 30 秒 MCP 工具调用超时限制，最大 25000。"
+      }
+    ],
+    "actions": [
+      {
+        "id": "list",
+        "label": "查看已跟踪请求",
+        "description": "列出本模块跟踪的人工请求及其当前状态"
+      }
+    ]
+  }
+}

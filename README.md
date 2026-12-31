@@ -11,6 +11,7 @@ Out-of-process modules for [boardlab](../boardlab), organized by capability cate
   - `control/custom-slots/`: Custom shell script reset/fastboot control (`lab.power@1`, v0.1.1)
 - `tools/`: Workbench tools and board discovery
   - `tools/scan/`: One-click board scan with built-in `minor-board-info` probe firmware and configurable interaction rules (`lab.scan@1`, v0.1.0)
+  - `tools/human/`: Human requests module exposing MCP tools that ask a person to perform a physical action and wait for the answer (`module.request-answer@1`, v0.1.0; see `tools/human/README.md`)
 - `firmware/`: Default bootloader and RAM-boot firmware packs
   - `firmware/default/`: Default K3 `FSBL.bin` and `u-boot-opensbi.itb` used when booting without explicit bootloaders (`lab.firmware@1`, v0.1.0)
 - `remote/`: Peer-to-peer remote board sharing and federation
