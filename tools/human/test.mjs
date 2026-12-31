@@ -110,6 +110,8 @@ function startModule(t, { dataDir } = {}) {
       }, 8000).unref()
     })
     child.stdin.write(line + '\n')
+    // The JSON-RPC id, for a `$/cancelRequest` about this call.
+    promise.id = id
     return promise
   }
 
@@ -408,4 +410,192 @@ test('module expires locally when the deadline passes without a notification', a
   mod.reply(statusRead, final)
   const status = await statusCall
   assert.equal(status.status, 'expired')
+})
+
+const ALICE = 'agent:alice:claude/s1'
+const BOB = 'agent:bob:codex/s2'
+
+/** A request boardd stores, as `read` and `cancel` return it. */
+function stored(id, overrides = {}) {
+  const now = Date.now()
+  return {
+    id, moduleId: 'human-requests', prompt: '按下 RESET', choices: [], status: 'pending', answer: null,
+    createdAt: new Date(now).toISOString(), expiresAt: new Date(now + 60_000).toISOString(),
+    answeredBy: null, cancelledBy: null, updatedAt: new Date(now).toISOString(), requester: null, ...overrides,
+  }
+}
+
+/** Has `holder` ask through human_request_action with waitMs 0; boardd stores the requester it was given. */
+async function ask(mod, holder, id, prompt = '按下 RESET') {
+  const call = mod.call('mcp/call', { name: 'human_request_action', arguments: { prompt, waitMs: 0 }, caller: { holder } })
+  const create = await mod.nextRequest('module.request-answer@1/create')
+  await mod.handleCreate(create, { id, requester: create.params.input.requester ?? null })
+  await call
+  return create
+}
+
+test('module names the calling agent as the requester', async t => {
+  const mod = startModule(t)
+  const create = await ask(mod, ALICE, 'req-alice', '插好串口线')
+  assert.deepEqual(create.params, { input: { prompt: '插好串口线', timeoutMs: 300000, requester: ALICE } })
+  const listed = await mod.call('action/list')
+  assert.equal(listed.requests[0].requester, ALICE)
+})
+
+test('module asks without requester once an old boardd refuses the field, and still knows who asked', async t => {
+  const mod = startModule(t)
+  const first = mod.call('mcp/call', { name: 'human_request_action', arguments: { prompt: '复位', waitMs: 0 }, caller: { holder: ALICE } })
+  const refused = await mod.nextRequest('module.request-answer@1/create')
+  assert.equal(refused.params.input.requester, ALICE)
+  mod.replyError(refused, '$ 不允许有额外的字段：requester')
+  const retried = await mod.nextRequest('module.request-answer@1/create')
+  assert.deepEqual(retried.params, { input: { prompt: '复位', timeoutMs: 300000 } })
+  const created = await mod.handleCreate(retried, { id: 'req-old' })
+  assert.equal((await first).id, 'req-old')
+  assert.match(mod.stderr, /does not take requester/)
+
+  // Later requests go straight to the old form.
+  const second = mod.call('mcp/call', { name: 'human_request_action', arguments: { prompt: '再复位', waitMs: 0 }, caller: { holder: ALICE } })
+  const next = await mod.nextRequest('module.request-answer@1/create')
+  assert.deepEqual(next.params, { input: { prompt: '再复位', timeoutMs: 300000 } })
+  await mod.handleCreate(next, { id: 'req-old-2' })
+  await second
+
+  // An old boardd stores no requester; the module remembers it and still lets Alice withdraw her own request.
+  const withdraw = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-old' }, caller: { holder: ALICE } })
+  const read = await mod.nextRequest('module.request-answer@1/read')
+  const { requester: _, ...old } = stored('req-old', { prompt: created.prompt })
+  mod.reply(read, old)
+  const cancel = await mod.nextRequest('module.request-answer@1/cancel')
+  assert.deepEqual(cancel.params, { input: { id: 'req-old' } })
+  mod.reply(cancel, { ...old, status: 'cancelled', cancelledBy: 'human-requests' })
+  const result = await withdraw
+  assert.equal(result.withdrawn, true)
+  assert.equal(result.requester, ALICE)
+
+  // Bob cannot withdraw it, and the remembered requester survives in requests.json.
+  const foreign = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-old-2' }, caller: { holder: BOB } })
+  const foreignRead = await mod.nextRequest('module.request-answer@1/read')
+  const { requester: __, ...old2 } = stored('req-old-2')
+  mod.reply(foreignRead, old2)
+  await assert.rejects(foreign, /找不到你发起的人工请求：req-old-2/)
+  const saved = JSON.parse(readFileSync(join(mod.dir, 'requests.json'), 'utf8'))
+  assert.equal(saved.requests.find(r => r.id === 'req-old-2').requester, ALICE)
+})
+
+test('an agent withdraws its own request, and nobody else\'s or an unknown one', async t => {
+  const mod = startModule(t)
+  await ask(mod, ALICE, 'req-a')
+  await ask(mod, BOB, 'req-b')
+
+  // Alice's waiting call ends with the withdrawal.
+  const waiting = mod.call('mcp/call', { name: 'human_request_action', arguments: { prompt: '拔线', waitMs: 5000 }, caller: { holder: ALICE } })
+  const create = await mod.nextRequest('module.request-answer@1/create')
+  await mod.handleCreate(create, { id: 'req-wait', requester: ALICE })
+
+  const own = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-wait' }, caller: { holder: ALICE } })
+  const read = await mod.nextRequest('module.request-answer@1/read')
+  assert.deepEqual(read.params, { input: { id: 'req-wait' } })
+  mod.reply(read, stored('req-wait', { requester: ALICE }))
+  const cancel = await mod.nextRequest('module.request-answer@1/cancel')
+  assert.deepEqual(cancel.params, { input: { id: 'req-wait' } })
+  const ended = stored('req-wait', { requester: ALICE, status: 'cancelled', cancelledBy: 'human-requests' })
+  mod.reply(cancel, ended)
+  mod.notify('$/moduleRequestChanged', { request: ended })
+  const withdrawn = await own
+  assert.equal(withdrawn.withdrawn, true)
+  assert.equal(withdrawn.status, 'cancelled')
+  assert.match(withdrawn.message, /已撤回/)
+  const waited = await waiting
+  assert.equal(waited.status, 'cancelled')
+  assert.equal(waited.message, '请求已撤回。')
+
+  // Bob's request and an unknown id give the same answer, and nothing is cancelled.
+  const foreign = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-b' }, caller: { holder: ALICE } })
+  mod.reply(await mod.nextRequest('module.request-answer@1/read'), stored('req-b', { requester: BOB }))
+  const foreignError = await foreign.then(() => null, error => error.message)
+  const unknown = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-b' }, caller: { holder: ALICE } })
+  mod.reply(await mod.nextRequest('module.request-answer@1/read'), null)
+  const unknownError = await unknown.then(() => null, error => error.message)
+  assert.match(foreignError, /找不到你发起的人工请求：req-b/)
+  assert.equal(unknownError, foreignError)
+
+  // Without a caller nothing is anybody's own.
+  await assert.rejects(mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-a' } }), /找不到你发起的人工请求/)
+  await assert.rejects(mod.call('mcp/call', { name: 'human_request_cancel', arguments: {}, caller: { holder: ALICE } }), /id 必须是非空字符串/)
+  assert.ok(!mod.lines.some(message => message.method === 'module.request-answer@1/cancel' && message.params.input.id !== 'req-wait'))
+})
+
+test('withdrawing a request that already ended reports how it ended', async t => {
+  const mod = startModule(t)
+  await ask(mod, ALICE, 'req-done')
+  const call = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-done' }, caller: { holder: ALICE } })
+  mod.reply(await mod.nextRequest('module.request-answer@1/read'), stored('req-done', { requester: ALICE, status: 'answered', answer: '好了', answeredBy: 'user:carol' }))
+  const result = await call
+  assert.equal(result.withdrawn, false)
+  assert.equal(result.status, 'answered')
+  assert.equal(result.message, '请求已被回答，不需要撤回。')
+
+  // Answered between the read and the cancel: boardd refuses, the module reads again and says so.
+  await ask(mod, ALICE, 'req-race')
+  const raced = mod.call('mcp/call', { name: 'human_request_cancel', arguments: { id: 'req-race' }, caller: { holder: ALICE } })
+  mod.reply(await mod.nextRequest('module.request-answer@1/read'), stored('req-race', { requester: ALICE }))
+  mod.replyError(await mod.nextRequest('module.request-answer@1/cancel'), '请求已过期，不能再回答或取消')
+  mod.reply(await mod.nextRequest('module.request-answer@1/read'), stored('req-race', { requester: ALICE, status: 'expired' }))
+  const late = await raced
+  assert.equal(late.withdrawn, false)
+  assert.equal(late.message, '请求已过期，不需要撤回。')
+})
+
+test('human_request_status without an id lists only the caller\'s open requests', async t => {
+  const mod = startModule(t)
+  await ask(mod, ALICE, 'req-1', '第一件')
+  await ask(mod, BOB, 'req-2', '别人的')
+  await ask(mod, ALICE, 'req-3', '第二件')
+  await ask(mod, ALICE, 'req-4', '已经回答')
+  mod.notify('$/moduleRequestChanged', { request: stored('req-4', { requester: ALICE, status: 'answered', answer: '好' }) })
+
+  const call = mod.call('mcp/call', { name: 'human_request_status', arguments: {}, caller: { holder: ALICE } })
+  const reads = []
+  for (let i = 0; i < 2; i++) {
+    const read = await mod.nextRequest('module.request-answer@1/read')
+    reads.push(read.params.input.id)
+    // req-3 ended while the agent was away; boardd's answer drops it from the list.
+    mod.reply(read, read.params.input.id === 'req-3'
+      ? stored('req-3', { requester: ALICE, prompt: '第二件', status: 'expired' })
+      : stored(read.params.input.id, { requester: ALICE, prompt: '第一件' }))
+  }
+  assert.deepEqual(reads.sort(), ['req-1', 'req-3'])
+  const listed = await call
+  assert.deepEqual(listed.requests.map(r => [r.id, r.status, r.requester]), [['req-1', 'pending', ALICE]])
+  assert.match(listed.message, /1 条未结束/)
+
+  const none = await mod.call('mcp/call', { name: 'human_request_status', arguments: {}, caller: { holder: 'agent:carol:codex/s3' } })
+  assert.deepEqual(none.requests, [])
+  assert.equal(none.message, '你没有未结束的人工请求。')
+})
+
+test('an aborted wait leaves the request open, and the agent finds it again after a restart', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'human-module-abort-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mod = startModule(t, { dataDir: dir })
+  const waiting = mod.call('mcp/call', { name: 'human_request_action', arguments: { prompt: '按住 BOOT', waitMs: 20000 }, caller: { holder: ALICE } })
+  const create = await mod.nextRequest('module.request-answer@1/create')
+  await mod.handleCreate(create, { id: 'req-abort', requester: ALICE, expiresAt: new Date(Date.now() + 60_000).toISOString() })
+  const startedAt = Date.now()
+  mod.notify('$/cancelRequest', { id: waiting.id })
+  const ended = await waiting
+  assert.ok(Date.now() - startedAt < 5000, 'the wait ended on $/cancelRequest')
+  assert.equal(ended.status, 'pending')
+  assert.ok(!mod.lines.some(message => message.method === 'module.request-answer@1/cancel'))
+
+  // The module is killed; the new process re-reads the request, and Alice lists it as hers.
+  mod.child.kill('SIGKILL')
+  await new Promise(resolve => mod.child.once('exit', resolve))
+  const again = startModule(t, { dataDir: dir })
+  again.reply(await again.nextRequest('module.request-answer@1/read'), stored('req-abort', { requester: ALICE, prompt: '按住 BOOT' }))
+  const call = again.call('mcp/call', { name: 'human_request_status', arguments: {}, caller: { holder: ALICE } })
+  again.reply(await again.nextRequest('module.request-answer@1/read'), stored('req-abort', { requester: ALICE, prompt: '按住 BOOT' }))
+  const listed = await call
+  assert.deepEqual(listed.requests.map(r => r.id), ['req-abort'])
 })

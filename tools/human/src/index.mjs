@@ -3,7 +3,8 @@
  * Speaks JSON-RPC 2.0 over stdin/stdout with boardd. It asks boardd to create
  * `module.request-answer@1` requests for physical actions, keeps the request ids
  * (persisting open ones across restarts), waits for `$/moduleRequestChanged`,
- * and exposes MCP tools an agent can call to ask a person and read the answer.
+ * and exposes MCP tools an agent can call to ask a person, read the answer,
+ * find its own open requests again and withdraw them.
  */
 import { createInterface } from 'node:readline'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -45,6 +46,10 @@ const outgoing = new Map()
 const tracked = new Map()
 /** Notifications that arrived before the create response, bounded. */
 const earlyChanged = new Map()
+/** MCP calls from boardd still being answered, by JSON-RPC id: { stop } ends a wait early. */
+const inflight = new Map()
+// Whether boardd takes `requester` on create; a boardd from before it refuses the field, which we learn once.
+let requesterSupported = true
 
 function log(message) {
   process.stderr.write(`[human-requests] ${message}\n`)
@@ -80,7 +85,7 @@ function persist() {
   pruneTerminal()
   const records = []
   for (const entry of tracked.values()) {
-    if (entry.request) records.push(entry.request)
+    if (entry.request) records.push(entry.requester ? { ...entry.request, requester: entry.requester } : entry.request)
   }
   const tmp = `${storeFile}.tmp`
   writeFileSync(tmp, JSON.stringify({ requests: records }, null, 2) + '\n', { mode: 0o600 })
@@ -129,13 +134,24 @@ function scheduleExpiry(entry) {
   entry.timer.unref?.()
 }
 
-function track(request) {
+/**
+ * Who asked for a request: boardd's `requester`, or the caller this module recorded itself when boardd does not
+ * store one (a boardd from before `requester`).
+ */
+function ownerOf(request, entry) {
+  if (request && typeof request.requester === 'string' && request.requester) return request.requester
+  return entry?.requester ?? null
+}
+
+function track(request, requester) {
   if (!request || typeof request.id !== 'string') return null
   let entry = tracked.get(request.id)
   if (!entry) {
-    entry = { request: null, waiters: new Set(), timer: null }
+    entry = { request: null, requester: null, waiters: new Set(), timer: null }
     tracked.set(request.id, entry)
   }
+  const owner = requester ?? ownerOf(request, entry)
+  if (owner) entry.requester = owner
   entry.request = request
   if (TERMINAL.has(request.status)) settleWaiters(entry)
   else scheduleExpiry(entry)
@@ -160,7 +176,25 @@ async function reconcile(id) {
   return latest
 }
 
-async function createRequest(input) {
+/** A boardd from before `requester` refuses the unknown field in its schema check. */
+function refusesRequester(error) {
+  return /requester/.test(error?.message ?? '') && /额外的字段|additional|unknown/i.test(error.message)
+}
+
+async function sendCreate(body, requester) {
+  if (requester && requesterSupported) {
+    try {
+      return await sendRequest(`${CONTRACT}/create`, { ...body, requester })
+    } catch (error) {
+      if (!refusesRequester(error)) throw error
+      requesterSupported = false
+      log('boardd does not take requester; asking without it, so the page shows only the module name')
+    }
+  }
+  return sendRequest(`${CONTRACT}/create`, body)
+}
+
+async function createRequest(input, requester) {
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
   if (!prompt) throw new Error('prompt 必须是非空字符串')
   const choices = Array.isArray(input.choices)
@@ -172,9 +206,9 @@ async function createRequest(input) {
   }
   const body = { prompt, timeoutMs }
   if (choices.length) body.choices = choices
-  const request = await sendRequest(`${CONTRACT}/create`, body)
+  const request = await sendCreate(body, requester)
   if (!request || typeof request.id !== 'string') throw new Error('boardd 没有返回请求 ID')
-  const entry = track(request)
+  const entry = track(request, requester)
   const early = earlyChanged.get(request.id)
   if (early) {
     earlyChanged.delete(request.id)
@@ -188,11 +222,11 @@ async function createRequest(input) {
   return entry.request
 }
 
-function waitForTerminal(id, waitMs) {
+function waitForTerminal(id, waitMs, call) {
   const entry = tracked.get(id)
   if (!entry) return Promise.resolve(null)
   if (entry.request && TERMINAL.has(entry.request.status)) return Promise.resolve(entry.request)
-  if (waitMs <= 0) return Promise.resolve(entry.request)
+  if (waitMs <= 0 || call?.cancelled) return Promise.resolve(entry.request)
   return new Promise(resolve => {
     let done = false
     const finish = value => {
@@ -204,10 +238,13 @@ function waitForTerminal(id, waitMs) {
     }
     const onSettled = value => finish(value)
     entry.waiters.add(onSettled)
+    if (call) call.stop = () => finish(entry.request)
     const timer = setTimeout(() => finish(entry.request), waitMs)
     timer.unref?.()
   })
 }
+
+const ENDED_TEXT = { answered: '已被回答', cancelled: '已被取消', expired: '已过期' }
 
 function summarize(request, waited) {
   if (!request) return { ok: false, message: '请求不存在' }
@@ -219,6 +256,7 @@ function summarize(request, waited) {
     answer: request.answer ?? null,
     answeredBy: request.answeredBy ?? null,
     cancelledBy: request.cancelledBy ?? null,
+    requester: ownerOf(request, tracked.get(request.id)),
     expiresAt: request.expiresAt ?? null,
     createdAt: request.createdAt ?? null,
     updatedAt: request.updatedAt ?? null,
@@ -230,31 +268,109 @@ function summarize(request, waited) {
     }
   }
   if (request.status === 'answered') return { ...view, message: `已收到回答：${request.answer ?? ''}` }
-  if (request.status === 'cancelled') return { ...view, message: '请求已被取消。' }
+  if (request.status === 'cancelled') {
+    // A person cancels as `user:<name>`; the module itself (a withdrawal, or being disabled) as its module id.
+    const byPerson = typeof request.cancelledBy === 'string' && request.cancelledBy.startsWith('user:')
+    return { ...view, message: byPerson ? '请求已被取消。' : '请求已撤回。' }
+  }
   if (request.status === 'expired') return { ...view, message: '请求已过期，没有收到回答。' }
   return view
 }
 
-async function handleMcpCall(params) {
+function callerOf(params) {
+  const holder = params.caller?.holder
+  return typeof holder === 'string' && holder.trim() ? holder : null
+}
+
+/**
+ * A request of `caller`, read from boardd. Somebody else's request and an unknown id give the same error, so an agent
+ * cannot learn about other agents' requests by guessing ids.
+ */
+async function ownRequest(id, caller) {
+  const notYours = () => new Error(`找不到你发起的人工请求：${id}。只能撤回自己用 human_request_action 发起的请求。`)
+  if (!caller) throw notYours()
+  const latest = await sendRequest(`${CONTRACT}/read`, { id })
+  if (!latest || ownerOf(latest, tracked.get(id)) !== caller) throw notYours()
+  const entry = track(latest)
+  settleWaiters(entry)
+  persist()
+  return latest
+}
+
+async function withdraw(id, caller) {
+  const request = await ownRequest(id, caller)
+  if (TERMINAL.has(request.status)) {
+    return { ...summarize(request, false), withdrawn: false, message: `请求${ENDED_TEXT[request.status]}，不需要撤回。` }
+  }
+  let ended
+  try {
+    ended = await sendRequest(`${CONTRACT}/cancel`, { id })
+  } catch (error) {
+    // The person answered or the request expired between the read and the cancel: report what happened.
+    const latest = await reconcile(id)
+    if (!latest || !TERMINAL.has(latest.status)) throw error
+    return { ...summarize(latest, false), withdrawn: false, message: `请求${ENDED_TEXT[latest.status]}，不需要撤回。` }
+  }
+  const entry = track(ended)
+  settleWaiters(entry)
+  persist()
+  if (ended.status !== 'cancelled') {
+    return { ...summarize(ended, false), withdrawn: false, message: `请求${ENDED_TEXT[ended.status] ?? '已结束'}，不需要撤回。` }
+  }
+  return { ...summarize(ended, false), withdrawn: true, message: '已撤回请求，BoardLab 页面上不再显示它。' }
+}
+
+/** The caller's open requests, re-read from boardd so ones that ended meanwhile drop out. */
+async function ownOpen(caller) {
+  const ids = [...tracked.entries()]
+    .filter(([, entry]) => entry.request && !TERMINAL.has(entry.request.status) && ownerOf(entry.request, entry) === caller)
+    .map(([id]) => id)
+  const open = []
+  for (const id of ids) {
+    let request = tracked.get(id)?.request ?? null
+    try {
+      request = await reconcile(id)
+    } catch (error) {
+      log(`could not re-read request ${id}: ${error.message}`)
+    }
+    if (request && !TERMINAL.has(request.status)) open.push(summarize(request, false))
+  }
+  open.sort((a, b) => Date.parse(a.expiresAt ?? '') - Date.parse(b.expiresAt ?? ''))
+  return {
+    requests: open,
+    message: open.length ? `你有 ${open.length} 条未结束的人工请求；用 human_request_status 加 id 等待结果，或用 human_request_cancel 撤回。` : '你没有未结束的人工请求。',
+  }
+}
+
+async function handleMcpCall(params, call) {
   const name = params.name
   const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {}
+  const caller = callerOf(params)
   if (name === 'human_request_action') {
     const { maxWait, defaultWait } = limits()
     const waitMs = args.waitMs === undefined ? defaultWait : Number(args.waitMs)
     if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > maxWait) {
       throw new Error(`waitMs 必须是 0 到 ${maxWait} 之间的整数`)
     }
-    const request = await createRequest(args)
-    const settled = await waitForTerminal(request.id, waitMs)
+    const request = await createRequest(args, caller)
+    const settled = await waitForTerminal(request.id, waitMs, call)
     const stillPending = waitMs > 0 && settled?.status === 'pending'
     return summarize(settled ?? request, stillPending)
   }
   if (name === 'human_request_status') {
     const id = typeof args.id === 'string' ? args.id.trim() : ''
-    if (!id) throw new Error('id 必须是非空字符串')
+    if (!id) {
+      if (!caller) throw new Error('id 必须是非空字符串（不知道调用方时无法列出你的请求）')
+      return ownOpen(caller)
+    }
     let request = await reconcile(id)
     if (!request) request = tracked.get(id)?.request ?? null
     return summarize(request, false)
+  }
+  if (name === 'human_request_cancel') {
+    const id = typeof args.id === 'string' ? args.id.trim() : ''
+    if (!id) throw new Error('id 必须是非空字符串')
+    return withdraw(id, caller)
   }
   throw new Error(`未知工具：${name}`)
 }
@@ -262,8 +378,15 @@ async function handleMcpCall(params) {
 async function handleRequest(message) {
   const params = message.params ?? {}
   switch (message.method) {
-    case 'mcp/call':
-      return handleMcpCall(params)
+    case 'mcp/call': {
+      const call = { stop: null, cancelled: false }
+      inflight.set(message.id, call)
+      try {
+        return await handleMcpCall(params, call)
+      } finally {
+        inflight.delete(message.id)
+      }
+    }
     case 'action/list': {
       const requests = [...tracked.values()]
         .map(entry => entry.request)
@@ -280,6 +403,16 @@ async function handleRequest(message) {
 
 function handleNotification(message) {
   const params = message.params ?? {}
+  if (message.method === '$/cancelRequest') {
+    // The agent stopped waiting (its MCP call was aborted). Its request stays open for the person and can be found
+    // again with human_request_status; only this wait ends.
+    const call = inflight.get(params.id)
+    if (call) {
+      call.cancelled = true
+      call.stop?.()
+    }
+    return
+  }
   if (message.method !== '$/moduleRequestChanged') return
   const request = params.request
   if (!request || typeof request.id !== 'string') return
